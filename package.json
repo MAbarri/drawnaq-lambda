@@ -5,7 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'"
+    "build": "zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'",
+    "codebuild": "npm install && npm run build"
   },
   "keywords": [
     "lambda",
