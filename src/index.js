@@ -1,9 +1,9 @@
-const AWS = require('aws-sdk');
+const { S3Client } = require('@aws-sdk/client-s3');
 const axios = require('axios');
 const { PrismaClient } = require('@prisma/client');
 
 // Initialize AWS services
-const s3 = new AWS.S3();
+const s3 = new S3Client();
 const prisma = new PrismaClient();
 
 // AI Model configurations
