@@ -13,6 +13,8 @@ phases:
     commands:
       - echo "Creating deployment package..."
       - zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'
+      - echo "Updating Lambda function..."
+      - aws lambda update-function-code --function-name $LAMBDA_FUNCTION_NAME --zip-file fileb://function.zip
 
 artifacts:
   files:
