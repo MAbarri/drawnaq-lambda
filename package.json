@@ -1,0 +1,27 @@
+{
+  "name": "design-generation-lambda",
+  "version": "1.0.0",
+  "description": "Lambda function for generating designs using AI models",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'"
+  },
+  "keywords": [
+    "lambda",
+    "aws",
+    "ai",
+    "design",
+    "generation"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@prisma/client": "^5.10.0",
+    "aws-sdk": "^2.1550.0",
+    "axios": "^1.6.2"
+  },
+  "devDependencies": {
+    "prisma": "^5.10.0"
+  }
+} 

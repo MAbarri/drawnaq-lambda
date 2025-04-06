@@ -1,0 +1,94 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String               @id @default(uuid())
+  name              String?
+  email             String?              @unique
+  emailVerified     DateTime?
+  image             String?
+  credits           UserCredits?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  designGenerations UserDesignGeneration[]
+}
+
+model UserCredits {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DesignType {
+  id                String               @id @default(uuid())
+  title             String
+  description       String?
+  featuredImage     String?
+  prompt            String?
+  isUploadAllowed   Boolean              @default(false)
+  creditPrice       Int                  @default(1)
+  isActive          Boolean              @default(true)
+  order             Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  subtypes          DesignSubType[]
+  designGenerations UserDesignGeneration[]
+}
+
+model DesignSubType {
+  id                String               @id @default(uuid())
+  title             String
+  description       String?
+  featuredImage     String?
+  prompt            String?
+  isUploadAllowed   Boolean              @default(false)
+  creditPrice       Int                  @default(1)
+  isActive          Boolean              @default(true)
+  order             Int                  @default(0)
+  parentDesignTypeId String
+  parentDesignType  DesignType           @relation(fields: [parentDesignTypeId], references: [id], onDelete: Cascade)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  designGenerations UserDesignGeneration[]
+}
+
+model DesignTag {
+  id                String               @id @default(uuid())
+  title             String
+  description       String?
+  featuredImage     String?
+  prompt            String?
+  isActive          Boolean              @default(true)
+  order             Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+}
+
+model UserDesignGeneration {
+  id                String         @id @default(uuid())
+  userId            String
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designTypeId      String
+  designType        DesignType     @relation(fields: [designTypeId], references: [id])
+  designSubtypeId   String?
+  designSubtype     DesignSubType? @relation(fields: [designSubtypeId], references: [id])
+  prompt            String
+  imageUrl          String
+  creditCost        Int            @default(1)
+  status            String         @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
+  error             String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+} 
