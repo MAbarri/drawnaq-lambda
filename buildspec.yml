@@ -1,0 +1,20 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - npm install
+  build:
+    commands:
+      - npm run build
+  post_build:
+    commands:
+      - echo "Creating deployment package..."
+      - zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'
+
+artifacts:
+  files:
+    - function.zip
+  name: lambda-function 
