@@ -47,6 +47,15 @@ exports.handler = async (event) => {
   try {
     console.log('Event:', JSON.stringify(event, null, 2));
     
+    // Test database connection
+    try {
+      await prisma.$connect();
+      console.log('Database connection successful');
+    } catch (error) {
+      console.error('Database connection failed:', error);
+      return createResponse(500, { error: 'Database connection failed' });
+    }
+    
     // Parse the request body
     const body = JSON.parse(event.body);
     const { userId, designTypeId, designSubtypeId, tags, specifications, uploadedFileKey } = body;
