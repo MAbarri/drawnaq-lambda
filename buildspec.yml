@@ -6,13 +6,12 @@ phases:
       nodejs: 18
     commands:
       - npm install
+      - npx prisma generate
   build:
     commands:
       - npm run build
   post_build:
     commands:
-      - echo "Generating Prisma client..."
-      - npx prisma generate
       - echo "Creating deployment package..."
       - zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'
       - echo "Updating Lambda function code..."
