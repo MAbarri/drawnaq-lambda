@@ -9,6 +9,7 @@ phases:
   build:
     commands:
       - npm run build
+      - npx prisma generate
   post_build:
     commands:
       - echo "Creating deployment package..."
