@@ -69,8 +69,7 @@ exports.handler = async (event) => {
     // Load user and verify credit balance
     console.log('Loading user:', userId);
     const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { credits: true }
+      where: { id: userId }
     });
     
     if (!user) {
