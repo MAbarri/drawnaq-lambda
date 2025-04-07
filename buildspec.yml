@@ -15,6 +15,7 @@ phases:
       - zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'
       - echo "Updating Lambda function..."
       - aws lambda update-function-code --function-name $LAMBDA_FUNCTION_NAME --zip-file fileb://function.zip
+      - aws lambda update-function-configuration --function-name $LAMBDA_FUNCTION_NAME --handler src/index.handler
 
 artifacts:
   files:

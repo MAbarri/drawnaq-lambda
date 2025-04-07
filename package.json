@@ -2,7 +2,7 @@
   "name": "design-generation-lambda",
   "version": "1.0.0",
   "description": "Lambda function for generating designs using AI models",
-  "main": "src/index.js",
+  "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'",
