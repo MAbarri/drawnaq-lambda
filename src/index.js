@@ -32,7 +32,7 @@ const AI_MODELS = {
                 Additional Specifications: ${specifications || 'None'}
                 Style Elements: ${style || 'None'}
                 
-                Return ONLY the enhanced prompt text, without any explanations or additional text.`
+                Return ONLY the enhanced prompt text, without any explanations or additional text, make sure the prompt is about generating 1 single image`
               }
             ],
             temperature: 0.7,
@@ -76,7 +76,7 @@ const AI_MODELS = {
         console.log('OpenAI image generation successful');
         return response.data.data.map(image => image.url);
       } catch (error) {
-        console.error('Error generating image with OpenAI:', error);
+        console.error('Error generating image with OpenAI:', error.response.data);
         throw new Error('Failed to generate image with OpenAI');
       }
     },
@@ -109,7 +109,7 @@ const AI_MODELS = {
         console.log('OpenAI image edit successful');
         return response.data.data.map(image => image.url);
       } catch (error) {
-        console.error('Error editing image with OpenAI:', error);
+        console.error('Error editing image with OpenAI:', error.response.data);
         throw new Error('Failed to edit image with OpenAI');
       }
     }
