@@ -1,6 +1,7 @@
 const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const axios = require('axios');
+const FormData = require('form-data');
 const { PrismaClient } = require('@prisma/client');
 
 // Initialize AWS services
@@ -11,6 +12,48 @@ const prisma = new PrismaClient();
 const AI_MODELS = {
   OPENAI: {
     name: 'openai',
+    generatePrompt: async (basePrompt, specifications, style, type) => {
+      try {
+        console.log('Generating optimized prompt with GPT-4');
+        const response = await axios.post(
+          'https://api.openai.com/v1/chat/completions',
+          {
+            model: "gpt-4",
+            messages: [
+              {
+                role: "system",
+                content: "You are an expert at creating detailed, descriptive prompts for DALL-E 3 image generation. Your goal is to enhance the given prompt with more details and artistic direction while maintaining the original intent. Focus on adding specific details about composition, lighting, style, mood, and technical aspects that will result in high-quality, professional images."
+              },
+              {
+                role: "user",
+                content: `Please create an optimized DALL-E 3 prompt based on the following information:
+                Base Description: ${basePrompt}
+                Type of Design: ${type}
+                Additional Specifications: ${specifications || 'None'}
+                Style Elements: ${style || 'None'}
+                
+                Return ONLY the enhanced prompt text, without any explanations or additional text.`
+              }
+            ],
+            temperature: 0.7,
+            max_tokens: 500
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            },
+          }
+        );
+        
+        const enhancedPrompt = response.data.choices[0].message.content.trim();
+        console.log('Generated enhanced prompt:', enhancedPrompt);
+        return enhancedPrompt;
+      } catch (error) {
+        console.error('Error generating enhanced prompt:', error);
+        throw new Error('Failed to generate enhanced prompt');
+      }
+    },
     generateImage: async (prompt, size = '1024x1024', n = 1) => {
       try {
         console.log('Generating image with OpenAI DALL-E 3');
@@ -35,6 +78,39 @@ const AI_MODELS = {
       } catch (error) {
         console.error('Error generating image with OpenAI:', error);
         throw new Error('Failed to generate image with OpenAI');
+      }
+    },
+    editImage: async (imageBuffer, prompt, size = '1024x1024', n = 1) => {
+      try {
+        console.log('Editing image with OpenAI DALL-E 2');
+        
+        // Create form data
+        const formData = new FormData();
+        formData.append('image', imageBuffer, {
+          filename: 'image.png',
+          contentType: 'image/png',
+        });
+        formData.append('prompt', prompt);
+        formData.append('n', n.toString());
+        formData.append('size', size);
+        formData.append('model', 'dall-e-2');
+        
+        const response = await axios.post(
+          'https://api.openai.com/v1/images/edits',
+          formData,
+          {
+            headers: {
+              ...formData.getHeaders(),
+              'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            },
+          }
+        );
+        
+        console.log('OpenAI image edit successful');
+        return response.data.data.map(image => image.url);
+      } catch (error) {
+        console.error('Error editing image with OpenAI:', error);
+        throw new Error('Failed to edit image with OpenAI');
       }
     }
   },
@@ -127,30 +203,34 @@ exports.handler = async (event) => {
     }
     
     // Build the prompt
-    let prompt = designType.prompt || '';
-    console.log('Initial prompt:', prompt);
+    let basePrompt = designType.prompt || '';
+    console.log('Initial prompt:', basePrompt);
     
     // Replace placeholders in the prompt
     if (designSubtype) {
-      prompt = prompt.replace('{subtype}', designSubtype.title);
-      console.log('Prompt after subtype replacement:', prompt);
+      basePrompt = basePrompt.replace('{subtype}', designSubtype.title);
+      console.log('Prompt after subtype replacement:', basePrompt);
     }
     
-    // Add specifications if provided
-    if (specifications) {
-      prompt += ` Additional specifications: ${specifications}`;
-      console.log('Prompt after adding specifications:', prompt);
-    }
+    // Prepare style elements
+    const styleElements = selectedTags.length > 0 
+      ? selectedTags.map(tag => tag.title).join(', ')
+      : '';
     
-    // Add tags if provided
-    if (selectedTags.length > 0) {
-      const tagNames = selectedTags.map(tag => tag.title).join(', ');
-      prompt += ` Style elements: ${tagNames}`;
-      console.log('Prompt after adding tags:', prompt);
-    }
+    // Generate enhanced prompt using GPT-4
+    const model = AI_MODELS.OPENAI;
+    console.log('Generating enhanced prompt');
+    const enhancedPrompt = await model.generatePrompt(
+      basePrompt,
+      specifications,
+      styleElements,
+      designType.title
+    );
+    console.log('Enhanced prompt:', enhancedPrompt);
     
-    // Download the uploaded file from S3 if provided
-    let referenceImageUrl = null;
+    let generatedImageUrls;
+    
+    // Check if we have an uploaded image to edit
     if (uploadedFileKey) {
       try {
         console.log('Processing reference image:', uploadedFileKey);
@@ -167,32 +247,18 @@ exports.handler = async (event) => {
         }
         const fileBuffer = Buffer.concat(chunks);
         
-        const tempKey = `temp/${userId}/${Date.now()}-reference.jpg`;
-        console.log('Uploading reference image to temporary location:', tempKey);
-        const putCommand = new PutObjectCommand({
-          Bucket: process.env.AWS_S3_BUCKET_NAME,
-          Key: tempKey,
-          Body: fileBuffer,
-          ContentType: s3Object.ContentType
-        });
-        await s3.send(putCommand);
-        
-        const getUrlCommand = new GetObjectCommand({
-          Bucket: process.env.AWS_S3_BUCKET_NAME,
-          Key: tempKey
-        });
-        referenceImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 });
-        console.log('Generated reference image URL:', referenceImageUrl);
+        // Generate image using the edit API
+        console.log('Generating edited image with uploaded image');
+        generatedImageUrls = await model.editImage(fileBuffer, enhancedPrompt);
       } catch (error) {
         console.error('Error processing reference image:', error);
         throw new Error('Failed to process reference image');
       }
+    } else {
+      // Generate new image without reference
+      console.log('Generating image with enhanced prompt');
+      generatedImageUrls = await model.generateImage(enhancedPrompt);
     }
-    
-    // Generate the image using the selected AI model
-    const model = AI_MODELS.OPENAI;
-    console.log('Generating image with prompt:', prompt);
-    const generatedImageUrls = await model.generateImage(prompt);
     
     if (!generatedImageUrls || generatedImageUrls.length === 0) {
       console.error('Failed to generate image');
@@ -241,9 +307,9 @@ exports.handler = async (event) => {
         creditUsed: creditCost,
         resultImage: s3Key,
         status: 'COMPLETED',
-        prompt: prompt,
+        prompt: enhancedPrompt,
         metadata: {
-          prompt,
+          prompt: enhancedPrompt,
           specifications,
           tags: selectedTags.map(tag => tag.id)
         }
@@ -256,7 +322,7 @@ exports.handler = async (event) => {
       designGenerationId: designGeneration.id,
       imageUrl: finalImageUrl,
       imageKey: s3Key,
-      prompt
+      prompt: enhancedPrompt
     });
     
   } catch (error) {
