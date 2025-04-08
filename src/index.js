@@ -233,15 +233,19 @@ exports.handler = async (event) => {
     
     // Create a record in the database
     console.log('Creating design generation record');
-    const designGeneration = await prisma.userDesignGeneration.create({
+    const designGeneration = await prisma.designGeneration.create({
       data: {
         userId,
         designTypeId,
-        designSubtypeId,
-        prompt,
-        imageUrl: s3Key,
-        creditCost,
-        status: 'COMPLETED'
+        designSubTypeId: designSubtypeId,
+        creditUsed: creditCost,
+        resultImage: s3Key,
+        status: 'COMPLETED',
+        metadata: {
+          prompt,
+          specifications,
+          tags: selectedTags.map(tag => tag.id)
+        }
       }
     });
     
