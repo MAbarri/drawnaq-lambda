@@ -227,11 +227,7 @@ exports.handler = async (event) => {
     await prisma.user.update({
       where: { id: userId },
       data: {
-        credits: {
-          update: {
-            balance: userCredits - creditCost
-          }
-        }
+        credits: userCredits - creditCost
       }
     });
     
