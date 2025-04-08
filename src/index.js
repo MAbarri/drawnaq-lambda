@@ -160,12 +160,19 @@ exports.handler = async (event) => {
         });
         const s3Object = await s3.send(getCommand);
         
+        // Convert stream to buffer
+        const chunks = [];
+        for await (const chunk of s3Object.Body) {
+          chunks.push(chunk);
+        }
+        const fileBuffer = Buffer.concat(chunks);
+        
         const tempKey = `temp/${userId}/${Date.now()}-reference.jpg`;
         console.log('Uploading reference image to temporary location:', tempKey);
         const putCommand = new PutObjectCommand({
           Bucket: process.env.AWS_S3_BUCKET_NAME,
           Key: tempKey,
-          Body: s3Object.Body,
+          Body: fileBuffer,
           ContentType: s3Object.ContentType
         });
         await s3.send(putCommand);
