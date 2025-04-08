@@ -5,7 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "npm install --production && npx prisma generate && zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x 'prisma/migrations/*' -x '*.md' -x 'package-lock.json'",
+    "clean": "rm -rf node_modules function.zip",
+    "build": "npm run clean && npm install --production && npx prisma generate && zip -r function.zip src node_modules/@prisma/client node_modules/sharp package.json prisma -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x 'prisma/migrations/*' -x '*.md' -x 'package-lock.json'",
     "codebuild": "npm run build"
   },
   "keywords": [
@@ -23,5 +24,8 @@
   },
   "devDependencies": {
     "prisma": "^5.10.0"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
   }
 } 
