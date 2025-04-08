@@ -14,8 +14,8 @@ phases:
       - mkdir -p dist/src dist/node_modules
       - cp src/index.js dist/src/
       - cp package.json dist/
-      - cd dist && npm install --omit=dev --no-package-lock
-      - cd dist && zip -r ../function.zip .
+      # Use a single command with && to maintain directory context
+      - cd dist && npm install --omit=dev --no-package-lock && zip -r ../function.zip . && cd ..
   post_build:
     commands:
       - echo "Updating Lambda function code..."
