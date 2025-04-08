@@ -18,7 +18,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@prisma/client": "^5.10.0"
+    "@prisma/client": "^5.10.0",
+    "sharp": "^0.33.2"
   },
   "devDependencies": {
     "prisma": "^5.10.0"

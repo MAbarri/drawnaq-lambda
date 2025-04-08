@@ -2,6 +2,7 @@
 const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { Readable } = require('stream');
+const sharp = require('sharp');
 const { PrismaClient } = require('@prisma/client');
 
 // Initialize AWS services
@@ -123,9 +124,18 @@ const AI_MODELS = {
       try {
         console.log('Editing image with OpenAI DALL-E 2');
         
+        // Convert image to RGBA PNG format
+        console.log('Converting image to RGBA format');
+        const processedImageBuffer = await sharp(imageBuffer)
+          .ensureAlpha()
+          .toFormat('png', { force: true })
+          .toBuffer();
+        
+        console.log('Image converted successfully');
+        
         // Create form data using our custom function
         const { buffer, boundary } = createFormData({
-          image: imageBuffer,
+          image: processedImageBuffer,
           prompt,
           n: n.toString(),
           size,
@@ -143,6 +153,7 @@ const AI_MODELS = {
         
         const data = await response.json();
         if (!response.ok) {
+          console.error('OpenAI API error:', data.error);
           throw new Error(data.error?.message || 'Failed to edit image');
         }
         
