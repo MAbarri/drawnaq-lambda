@@ -2,7 +2,7 @@ const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/clien
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const axios = require('axios');
 const FormData = require('form-data');
-const sharp = require('sharp');
+const Jimp = require('jimp');
 const { PrismaClient } = require('@prisma/client');
 
 // Initialize AWS services
@@ -87,10 +87,10 @@ const AI_MODELS = {
         
         // Convert image to RGBA PNG format
         console.log('Converting image to RGBA format');
-        const processedImageBuffer = await sharp(imageBuffer)
-          .ensureAlpha()  // Add alpha channel if not present
-          .toFormat('png')
-          .toBuffer();
+        const image = await Jimp.read(imageBuffer);
+        const processedImageBuffer = await image
+          .rgba(true)              // Ensure image has alpha channel
+          .getBufferAsync(Jimp.MIME_PNG);
         
         // Create form data
         const formData = new FormData();
