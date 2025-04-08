@@ -5,8 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'",
-    "codebuild": "npm install && npm run build"
+    "clean": "rm -rf node_modules package-lock.json function.zip",
+    "build": "npm ci --omit=dev && zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x '*.md' -x 'prisma/*' -x '.env*' -x '.git*' -x '.prettier*' -x '.eslint*' -x 'jest.config.*' -x 'tsconfig.*' -x '.vscode/*' -x '.idea/*'",
+    "codebuild": "npm run clean && npm run build"
   },
   "keywords": [
     "lambda",
