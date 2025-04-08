@@ -2,11 +2,11 @@
   "name": "design-generation-lambda",
   "version": "1.0.0",
   "description": "Lambda function for generating designs using AI models",
-  "main": "index.js",
+  "main": "src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'",
-    "codebuild": "npm install && npm run build"
+    "build": "npm install --production && npx prisma generate && zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x 'prisma/migrations/*' -x '*.md' -x 'package-lock.json'",
+    "codebuild": "npm run build"
   },
   "keywords": [
     "lambda",
@@ -18,10 +18,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@prisma/client": "^5.10.0",
-    "axios": "^1.6.2",
-    "form-data": "^4.0.0",
-    "jimp": "^0.22.10"
+    "@prisma/client": "^5.10.0"
   },
   "devDependencies": {
     "prisma": "^5.10.0"
