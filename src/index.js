@@ -76,6 +76,7 @@ exports.handler = async (event) => {
       console.error('User not found:', userId);
       return createResponse(404, { error: 'User not found' });
     }
+    console.log('User found:', user);
     
     // Get design type and calculate credit cost
     console.log('Loading design type:', designTypeId);
@@ -94,7 +95,7 @@ exports.handler = async (event) => {
     console.log('Calculated credit cost:', creditCost);
     
     // Check if user has enough credits
-    const userCredits = user.credits?.balance || 0;
+    const userCredits = user.credits || 0;
     console.log('User credits:', userCredits);
     if (userCredits < creditCost) {
       console.error('Insufficient credits:', { userCredits, creditCost });
