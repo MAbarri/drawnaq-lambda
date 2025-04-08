@@ -6,7 +6,7 @@ phases:
       nodejs: 18
     commands:
       - npm run clean
-      - npm ci --omit=dev
+      - npm install --omit=dev
       - npx prisma generate
   build:
     commands:
