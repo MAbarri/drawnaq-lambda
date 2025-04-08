@@ -6,7 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "clean": "rm -rf node_modules function.zip",
-    "build": "npm install --omit=dev && zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x '*.md' -x 'prisma/*' -x '.env*' -x '.git*' -x '.prettier*' -x '.eslint*' -x 'jest.config.*' -x 'tsconfig.*' -x '.vscode/*' -x '.idea/*'",
+    "build": "npm install --omit=dev && zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x '*.md' -x 'prisma/*' -x '.env*' -x '.git*' -x '.prettier*' -x '.eslint*' -x 'jest.config.*' -x 'tsconfig.*' -x '.vscode/*' -x '.idea/*' -x 'package-lock.json' -x '.npmrc' -x 'buildspec.yml'",
     "codebuild": "npm run clean && npm run build"
   },
   "keywords": [
@@ -20,13 +20,13 @@
   "license": "ISC",
   "dependencies": {
     "@prisma/client": "^5.10.0",
-    "@aws-sdk/client-s3": "^3.525.0",
-    "@aws-sdk/s3-request-presigner": "^3.525.0",
     "axios": "^1.6.2",
     "form-data": "^4.0.0",
     "jimp": "^0.22.10"
   },
   "devDependencies": {
-    "prisma": "^5.10.0"
+    "prisma": "^5.10.0",
+    "@aws-sdk/client-s3": "^3.525.0",
+    "@aws-sdk/s3-request-presigner": "^3.525.0"
   }
 } 

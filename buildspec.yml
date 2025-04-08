@@ -10,11 +10,14 @@ phases:
       - npx prisma generate
   build:
     commands:
-      - npm run build
+      # Create a minimal deployment package
+      - mkdir -p dist/src dist/node_modules
+      - cp src/index.js dist/src/
+      - cp package.json dist/
+      - cd dist && npm install --omit=dev --no-package-lock
+      - cd dist && zip -r ../function.zip .
   post_build:
     commands:
-      - echo "Creating deployment package..."
-      - zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'
       - echo "Updating Lambda function code..."
       - aws lambda update-function-code --function-name $LAMBDA_FUNCTION_NAME --zip-file fileb://function.zip
       - echo "Waiting for function code update to complete..."
