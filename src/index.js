@@ -1,4 +1,5 @@
-const { S3Client } = require('@aws-sdk/client-s3');
+const { S3Client, GetObjectCommand, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const axios = require('axios');
 const { PrismaClient } = require('@prisma/client');
 
@@ -152,26 +153,28 @@ exports.handler = async (event) => {
     let referenceImageUrl = null;
     if (uploadedFileKey) {
       try {
-        console.log('Processing reference image:', uploadedFileKey);
-        const s3Object = await s3.getObject({
+        console.log('Processing reference image:', uploadedFileUrl);
+        const getCommand = new GetObjectCommand({
           Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
           Key: uploadedFileKey
-        }).promise();
+        });
+        const s3Object = await s3.send(getCommand);
         
         const tempKey = `temp/${userId}/${Date.now()}-reference.jpg`;
         console.log('Uploading reference image to temporary location:', tempKey);
-        await s3.putObject({
+        const putCommand = new PutObjectCommand({
           Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
           Key: tempKey,
           Body: s3Object.Body,
           ContentType: s3Object.ContentType
-        }).promise();
-        
-        referenceImageUrl = await s3.getSignedUrlPromise('getObject', {
-          Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
-          Key: tempKey,
-          Expires: 3600
         });
+        await s3.send(putCommand);
+        
+        const getUrlCommand = new GetObjectCommand({
+          Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+          Key: tempKey
+        });
+        referenceImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 });
         console.log('Generated reference image URL:', referenceImageUrl);
       } catch (error) {
         console.error('Error processing reference image:', error);
@@ -197,18 +200,19 @@ exports.handler = async (event) => {
     
     const s3Key = `users/generations/${userId}/${Date.now()}-generated.png`;
     console.log('Uploading generated image to S3:', s3Key);
-    await s3.putObject({
+    const putCommand = new PutObjectCommand({
       Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
       Key: s3Key,
       Body: imageBuffer,
       ContentType: 'image/png'
-    }).promise();
-    
-    const finalImageUrl = await s3.getSignedUrlPromise('getObject', {
-      Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
-      Key: s3Key,
-      Expires: 3600 * 24 * 7
     });
+    await s3.send(putCommand);
+    
+    const getUrlCommand = new GetObjectCommand({
+      Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+      Key: s3Key
+    });
+    const finalImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 * 24 * 7 });
     console.log('Generated final image URL:', finalImageUrl);
     
     // Deduct credits from user
