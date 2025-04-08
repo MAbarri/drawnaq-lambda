@@ -241,6 +241,7 @@ exports.handler = async (event) => {
         creditUsed: creditCost,
         resultImage: s3Key,
         status: 'COMPLETED',
+        prompt: prompt,
         metadata: {
           prompt,
           specifications,

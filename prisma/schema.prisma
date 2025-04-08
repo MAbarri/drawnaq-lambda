@@ -152,6 +152,7 @@ model DesignGeneration {
   designTypeId    String
   designSubTypeId String?
   resultImage     String
+  prompt          String         @db.Text
   status          String         @default("pending") // pending, processing, completed, failed
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
