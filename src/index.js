@@ -155,7 +155,7 @@ exports.handler = async (event) => {
       try {
         console.log('Processing reference image:', uploadedFileKey);
         const getCommand = new GetObjectCommand({
-          Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+          Bucket: process.env.AWS_S3_BUCKET_NAME,
           Key: uploadedFileKey
         });
         const s3Object = await s3.send(getCommand);
@@ -163,7 +163,7 @@ exports.handler = async (event) => {
         const tempKey = `temp/${userId}/${Date.now()}-reference.jpg`;
         console.log('Uploading reference image to temporary location:', tempKey);
         const putCommand = new PutObjectCommand({
-          Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+          Bucket: process.env.AWS_S3_BUCKET_NAME,
           Key: tempKey,
           Body: s3Object.Body,
           ContentType: s3Object.ContentType
@@ -171,7 +171,7 @@ exports.handler = async (event) => {
         await s3.send(putCommand);
         
         const getUrlCommand = new GetObjectCommand({
-          Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+          Bucket: process.env.AWS_S3_BUCKET_NAME,
           Key: tempKey
         });
         referenceImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 });
@@ -201,7 +201,7 @@ exports.handler = async (event) => {
     const s3Key = `users/generations/${userId}/${Date.now()}-generated.png`;
     console.log('Uploading generated image to S3:', s3Key);
     const putCommand = new PutObjectCommand({
-      Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+      Bucket: process.env.AWS_S3_BUCKET_NAME,
       Key: s3Key,
       Body: imageBuffer,
       ContentType: 'image/png'
@@ -209,7 +209,7 @@ exports.handler = async (event) => {
     await s3.send(putCommand);
     
     const getUrlCommand = new GetObjectCommand({
-      Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
+      Bucket: process.env.AWS_S3_BUCKET_NAME,
       Key: s3Key
     });
     const finalImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 * 24 * 7 });
