@@ -153,7 +153,7 @@ exports.handler = async (event) => {
     let referenceImageUrl = null;
     if (uploadedFileKey) {
       try {
-        console.log('Processing reference image:', uploadedFileUrl);
+        console.log('Processing reference image:', uploadedFileKey);
         const getCommand = new GetObjectCommand({
           Bucket: process.env.NUXT_AWS_S3_BUCKET_NAME,
           Key: uploadedFileKey
