@@ -43,8 +43,3 @@ Thumbs.db
 
 /function/*
 function.zip
-
-# Exclude unnecessary files
-*.tsbuildinfo
-.next
-.vercel

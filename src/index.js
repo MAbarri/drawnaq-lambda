@@ -1,46 +1,13 @@
-// AWS SDK is available in Lambda environment
 const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
-const { Readable } = require('stream');
+const axios = require('axios');
+const FormData = require('form-data');
 const sharp = require('sharp');
 const { PrismaClient } = require('@prisma/client');
 
 // Initialize AWS services
 const s3 = new S3Client();
-const prisma = new PrismaClient({
-  // Optimize Prisma for Lambda
-  log: ['error'],
-  errorFormat: 'minimal'
-});
-
-// Helper function to create form data without external dependency
-function createFormData(data) {
-  const boundary = `----WebKitFormBoundary${Math.random().toString(36).substring(2)}`;
-  const chunks = [];
-  
-  Object.entries(data).forEach(([key, value]) => {
-    if (Buffer.isBuffer(value)) {
-      // Handle file buffer
-      chunks.push(
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"; filename="image.png"\r\nContent-Type: image/png\r\n\r\n`)
-      );
-      chunks.push(value);
-      chunks.push(Buffer.from('\r\n'));
-    } else {
-      // Handle text fields
-      chunks.push(
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`)
-      );
-    }
-  });
-  
-  chunks.push(Buffer.from(`--${boundary}--\r\n`));
-  
-  return {
-    buffer: Buffer.concat(chunks),
-    boundary
-  };
-}
+const prisma = new PrismaClient();
 
 // AI Model configurations
 const AI_MODELS = {
@@ -49,13 +16,9 @@ const AI_MODELS = {
     generatePrompt: async (basePrompt, specifications, style, type) => {
       try {
         console.log('Generating optimized prompt with GPT-4');
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-          },
-          body: JSON.stringify({
+        const response = await axios.post(
+          'https://api.openai.com/v1/chat/completions',
+          {
             model: "gpt-4",
             messages: [
               {
@@ -75,15 +38,16 @@ const AI_MODELS = {
             ],
             temperature: 0.7,
             max_tokens: 500
-          })
-        });
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            },
+          }
+        );
         
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error?.message || 'Failed to generate prompt');
-        }
-        
-        const enhancedPrompt = data.choices[0].message.content.trim();
+        const enhancedPrompt = response.data.choices[0].message.content.trim();
         console.log('Generated enhanced prompt:', enhancedPrompt);
         return enhancedPrompt;
       } catch (error) {
@@ -94,29 +58,26 @@ const AI_MODELS = {
     generateImage: async (prompt, size = '1024x1024', n = 1) => {
       try {
         console.log('Generating image with OpenAI DALL-E 3');
-        const response = await fetch('https://api.openai.com/v1/images/generations', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-          },
-          body: JSON.stringify({
+        const response = await axios.post(
+          'https://api.openai.com/v1/images/generations',
+          {
             model: 'dall-e-3',
             prompt,
             n,
             size,
-          })
-        });
-        
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error?.message || 'Failed to generate image');
-        }
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            },
+          }
+        );
         
         console.log('OpenAI image generation successful');
-        return data.data.map(image => image.url);
+        return response.data.data.map(image => image.url);
       } catch (error) {
-        console.error('Error generating image with OpenAI:', error);
+        console.error('Error generating image with OpenAI:', error.response.data);
         throw new Error('Failed to generate image with OpenAI');
       }
     },
@@ -127,40 +88,36 @@ const AI_MODELS = {
         // Convert image to RGBA PNG format
         console.log('Converting image to RGBA format');
         const processedImageBuffer = await sharp(imageBuffer)
-          .ensureAlpha()
-          .toFormat('png', { force: true })
+          .ensureAlpha()  // Add alpha channel if not present
+          .toFormat('png')
           .toBuffer();
         
-        console.log('Image converted successfully');
-        
-        // Create form data using our custom function
-        const { buffer, boundary } = createFormData({
-          image: processedImageBuffer,
-          prompt,
-          n: n.toString(),
-          size,
-          model: 'dall-e-2'
+        // Create form data
+        const formData = new FormData();
+        formData.append('image', processedImageBuffer, {
+          filename: 'image.png',
+          contentType: 'image/png',
         });
+        formData.append('prompt', prompt);
+        formData.append('n', n.toString());
+        formData.append('size', size);
+        formData.append('model', 'dall-e-2');
         
-        const response = await fetch('https://api.openai.com/v1/images/edits', {
-          method: 'POST',
-          headers: {
-            'Content-Type': `multipart/form-data; boundary=${boundary}`,
-            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-          },
-          body: buffer
-        });
-        
-        const data = await response.json();
-        if (!response.ok) {
-          console.error('OpenAI API error:', data.error);
-          throw new Error(data.error?.message || 'Failed to edit image');
-        }
+        const response = await axios.post(
+          'https://api.openai.com/v1/images/edits',
+          formData,
+          {
+            headers: {
+              ...formData.getHeaders(),
+              'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            },
+          }
+        );
         
         console.log('OpenAI image edit successful');
-        return data.data.map(image => image.url);
+        return response.data.data.map(image => image.url);
       } catch (error) {
-        console.error('Error editing image with OpenAI:', error);
+        console.error('Error editing image with OpenAI:', error.response?.data || error);
         throw new Error('Failed to edit image with OpenAI');
       }
     }
@@ -319,8 +276,8 @@ exports.handler = async (event) => {
     // Download the generated image and upload to S3
     const generatedImageUrl = generatedImageUrls[0];
     console.log('Downloading generated image:', generatedImageUrl);
-    const imageResponse = await fetch(generatedImageUrl);
-    const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+    const imageResponse = await axios.get(generatedImageUrl, { responseType: 'arraybuffer' });
+    const imageBuffer = Buffer.from(imageResponse.data);
     
     const s3Key = `users/generations/${userId}/${Date.now()}-generated.png`;
     console.log('Uploading generated image to S3:', s3Key);

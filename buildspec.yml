@@ -5,18 +5,18 @@ phases:
     runtime-versions:
       nodejs: 18
     commands:
-      # Install only production dependencies
-      - npm install --production --no-package-lock --no-audit --no-fund
+      - npm install
       - npx prisma generate
   build:
     commands:
-      # Create a minimal zip with only required files
-      - zip -r function.zip src node_modules/@prisma/client node_modules/sharp package.json prisma -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*' -x 'prisma/migrations/*' -x '*.md' -x 'package-lock.json'
+      - npm run build
   post_build:
     commands:
-      - echo "Updating Lambda function..."
+      - echo "Creating deployment package..."
+      - zip -r function.zip . -x '*.git*' -x 'node_modules/.bin/*' -x 'test/*'
+      - echo "Updating Lambda function code..."
       - aws lambda update-function-code --function-name $LAMBDA_FUNCTION_NAME --zip-file fileb://function.zip
-      - echo "Waiting for function update to complete..."
+      - echo "Waiting for function code update to complete..."
       - aws lambda wait function-updated --function-name $LAMBDA_FUNCTION_NAME
       - echo "Updating Lambda function configuration..."
       - aws lambda update-function-configuration --function-name $LAMBDA_FUNCTION_NAME --handler src/index.handler
