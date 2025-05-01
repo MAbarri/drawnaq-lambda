@@ -149,14 +149,16 @@ model DesignGeneration {
   id              String         @id @default(cuid())
   userId          String
   creditUsed      Int            @default(1)
+  creditCost      Int            @default(1)            // The cost in credits for this generation
   designTypeId    String
   designSubTypeId String?
   resultImage     String
-  prompt          String         @db.Text
   status          String         @default("pending") // pending, processing, completed, failed
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   metadata        Json?          // For storing additional data like parameters used
+  prompt          String         @db.Text            // The prompt used to generate the design
+  name            String?        @db.Text            // The user-defined name for the design
   
   // Relations
   user            User           @relation(fields: [userId], references: [id])

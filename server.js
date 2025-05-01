@@ -12,6 +12,7 @@ const sharp = require('sharp');
 const { PrismaClient } = require('@prisma/client');
 const { OpenAI, toFile } = require('openai');
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const path = require('path');
 const os = require('os');
 
@@ -70,7 +71,7 @@ const AI_MODELS = {
           messages: [
             {
               role: "system",
-              content: "You are an expert at creating detailed, descriptive prompts for DALL-E 3 image generation. Your goal is to enhance the given prompt with more details and artistic direction while maintaining the original intent. Focus on adding specific details about composition, lighting, style, mood, and technical aspects that will result in high-quality, professional images."
+              content: "You are an expert at creating detailed, descriptive prompts for gpt-image-1 image generation. Your goal is to enhance the given prompt with more details and artistic direction while maintaining the original intent. Focus on adding specific details about composition, lighting, style, mood, and technical aspects that will result in high-quality, professional images."
             },
             {
               role: "user",
@@ -81,7 +82,8 @@ const AI_MODELS = {
               Style Elements: ${style || 'None'}
               
               Return ONLY the enhanced prompt text, without any explanations or additional text, make sure the prompt is about generating 1 single image
-              Make sure the prompt is not too long, keep it short and concise`
+              Make sure the prompt is not too long, keep it short and concise
+              Make sure the prompt is an image Edit prompt, do not add any details that are not included in the original prompt`
             }
           ],
           temperature: 0.7,
@@ -181,52 +183,64 @@ const AI_MODELS = {
       
       throw new Error(`Failed to edit image after ${maxRetries} attempts: ${lastError.message}`);
     },
-    generateVariation: async (imageBuffer, size = '1024x1024', n = 1, maxRetries = 3) => {
-      const validSizes = ['256x256', '512x512', '1024x1024'];
-      if (!validSizes.includes(size)) {
-        size = '1024x1024';
-      }
-
+    editImagesWithGPT: async (imageBuffers, prompt, maxRetries = 3) => {
       let lastError;
-      let tempFile = null;
+      let tempFiles = [];
       
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          console.log(`Generating image variation with OpenAI DALL-E 2 (Attempt ${attempt}/${maxRetries})`);
+          console.log(`Editing images with GPT-Image-1 (Attempt ${attempt}/${maxRetries})`);
           
-          console.log('Processing image for variation');
-          const processedImageBuffer = await sharp(imageBuffer)
-            .resize(1024, 1024, {
-              fit: 'contain',
-              background: { r: 255, g: 255, b: 255, alpha: 0 }
-            })
-            .png({ 
-              quality: 80,
-              compressionLevel: 9,
-              effort: 10,
-              palette: true
-            })
-            .toBuffer();
+          // Convert buffer to OpenAI file
+          const tempFile = await saveBufferToTemp(imageBuffers[0]); // Take first image
+          tempFiles.push(tempFile);
           
-          // Save to temporary file
-          tempFile = await saveBufferToTemp(processedImageBuffer);
-          console.log('Image saved to temporary file:', tempFile.filePath);
-          
-          // Convert to OpenAI-compatible file object
-          const file = await toFile(await fs.readFile(tempFile.filePath), 'image.png');
-          
-          console.log('Calling OpenAI variations API');
-          const response = await openai.images.createVariation({
-            image: file,
-            n,
-            size,
+          const image = await toFile(fsSync.createReadStream(tempFile.filePath), null, {
+            type: 'image/png'
           });
           
-          console.log('OpenAI variation generation successful', response);
-          return response.data.map(image => image.url);
+          console.log('Calling OpenAI GPT-Image-1 API');
+          const response = await openai.images.edit({
+            model: 'gpt-image-1',
+            image,
+            prompt
+          });
+          
+          console.log('OpenAI GPT-Image-1 edit successful');
+          
+          // Convert base64 to buffer
+          const imageBuffer = Buffer.from(response.data[0].b64_json, 'base64');
+          
+          // Save the buffer to a temporary file
+          const resultTempFile = await saveBufferToTemp(imageBuffer);
+          
+          // Get URL for the result (using S3 instead of OpenAI files API)
+          const s3Key = `temp/gpt-image-1/${Date.now()}.png`;
+          const putCommand = new PutObjectCommand({
+            Bucket: process.env.AWS_S3_BUCKET_NAME,
+            Key: s3Key,
+            Body: imageBuffer,
+            ContentType: 'image/png'
+          });
+          await s3.send(putCommand);
+          
+          // Get a signed URL
+          const getCommand = new GetObjectCommand({
+            Bucket: process.env.AWS_S3_BUCKET_NAME,
+            Key: s3Key
+          });
+          const url = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
+          
+          await resultTempFile.cleanup();
+          
+          return {
+            buffer: imageBuffer,
+            url
+          };
+          
         } catch (error) {
           lastError = error;
-          console.error(`Error generating variation (Attempt ${attempt}/${maxRetries}):`, error);
+          console.error(`Error editing images (Attempt ${attempt}/${maxRetries}):`, error);
           
           if (attempt < maxRetries) {
             const delay = Math.pow(2, attempt) * 1000;
@@ -234,96 +248,53 @@ const AI_MODELS = {
             await sleep(delay);
           }
         } finally {
-          // Cleanup temporary file
-          if (tempFile) {
+          // Cleanup all temporary files
+          for (const tempFile of tempFiles) {
             await tempFile.cleanup();
           }
+          tempFiles = [];
         }
       }
       
-      throw new Error(`Failed to generate variation after ${maxRetries} attempts: ${lastError.message}`);
+      throw new Error(`Failed to edit images after ${maxRetries} attempts: ${lastError.message}`);
     }
   }
 };
 
-// Main generation endpoint
-app.post('/api/generate', async (req, res) => {
+// Background job processing function
+async function processGenerationJob(jobId) {
   try {
-    const { userId, designTypeId, designSubtypeId, tags, specifications, uploadedFileKey } = req.body;
-    console.log('Received request:', { userId, designTypeId, designSubtypeId });
-    
-    if (!userId) {
-      return res.status(400).json({ error: 'Missing userId parameter' });
-    }
-    
-    // Load user and verify credit balance
-    console.log('Loading user:', userId);
-    const user = await prisma.user.findUnique({
-      where: { id: userId }
-    });
-    
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    console.log('User found:', user);
-    
-    // Get design type and calculate credit cost
-    console.log('Loading design type:', designTypeId);
-    const designType = await prisma.designType.findUnique({
-      where: { id: designTypeId },
-      include: { subtypes: true }
-    });
-    
-    if (!designType) {
-      return res.status(404).json({ error: 'Design type not found' });
-    }
-    
-    // Calculate credit cost
-    const creditCost = designType.creditPrice || 1;
-    console.log('Calculated credit cost:', creditCost);
-    
-    // Check if user has enough credits
-    const userCredits = user.credits || 0;
-    console.log('User credits:', userCredits);
-    if (userCredits < creditCost) {
-      return res.status(400).json({ error: 'Insufficient credits' });
-    }
-    
-    // Get design subtype if provided
-    let designSubtype = null;
-    if (designSubtypeId) {
-      console.log('Loading design subtype:', designSubtypeId);
-      designSubtype = await prisma.designSubType.findUnique({
-        where: { id: designSubtypeId }
-      });
-      
-      if (!designSubtype) {
-        return res.status(404).json({ error: 'Design subtype not found' });
+    // Get the job details
+    const job = await prisma.designGeneration.findUnique({
+      where: { id: jobId },
+      include: {
+        user: true,
+        designType: true,
+        designSubType: true,
+        tags: true,
+        userUpload: true
       }
+    });
+
+    if (!job) {
+      throw new Error('Job not found');
     }
-    
-    // Get selected tags
-    let selectedTags = [];
-    if (tags && tags.length > 0) {
-      console.log('Loading selected tags:', tags);
-      selectedTags = await prisma.designTag.findMany({
-        where: { id: { in: tags } }
-      });
-    }
-    
+
+    // Update status to processing
+    await prisma.designGeneration.update({
+      where: { id: jobId },
+      data: { status: 'PROCESSING' }
+    });
+
     // Build the prompt
-    let basePrompt = designType.prompt || '';
-    console.log('Initial prompt:', basePrompt);
-    
-    // Replace placeholders in the prompt
-    if (designSubtype) {
-      basePrompt = basePrompt.replace('{subtype}', designSubtype.title);
-      console.log('Prompt after subtype replacement:', basePrompt);
+    let basePrompt = job.designType.prompt || '';
+    if (job.designSubType) {
+      basePrompt = basePrompt.replace('{subtype}', job.designSubType.title);
     }
     
     // Prepare style elements
-    const styleElements = selectedTags.length > 0 
-      ? selectedTags.map(tag => tag.title).join(', ')
+    const styleElements = job.tags.length > 0 
+      ? job.tags.map(tag => tag.title).join(', ')
       : '';
     
     // Generate enhanced prompt using GPT-4
@@ -331,21 +302,32 @@ app.post('/api/generate', async (req, res) => {
     console.log('Generating enhanced prompt');
     const enhancedPrompt = await model.generatePrompt(
       basePrompt,
-      specifications,
+      job.metadata.specifications,
       styleElements,
-      designType.title
+      job.designType.title
     );
-    console.log('Enhanced prompt:', enhancedPrompt);
-    
+
+    // Update job with the enhanced prompt
+    await prisma.designGeneration.update({
+      where: { id: jobId },
+      data: {
+        prompt: enhancedPrompt,
+        metadata: {
+          ...job.metadata,
+          prompt: enhancedPrompt
+        }
+      }
+    });
+
     let generatedImageUrls;
-    
+    console.log('job', job)
     // Check if we have an uploaded image to edit
-    if (uploadedFileKey) {
+    if (job.userUploadId) {
       try {
-        console.log('Processing reference image:', uploadedFileKey);
+        console.log('Processing reference image from upload:', job.userUpload.fileUrl);
         const getCommand = new GetObjectCommand({
           Bucket: process.env.AWS_S3_BUCKET_NAME,
-          Key: uploadedFileKey
+          Key: job.userUpload.fileUrl
         });
         const s3Object = await s3.send(getCommand);
         
@@ -356,23 +338,34 @@ app.post('/api/generate', async (req, res) => {
         }
         const fileBuffer = Buffer.concat(chunks);
         
-        // Generate image using the edit API
-        console.log('Generating edited image with uploaded image');
-        generatedImageUrls = await model.generateVariation(fileBuffer, enhancedPrompt);
+        // Generate image using the new editImagesWithGPT function
+        console.log('Editing images with GPT-Image-1');
+        const result = await model.editImagesWithGPT([fileBuffer], enhancedPrompt);
+        generatedImageUrls = [result.url];
       } catch (error) {
         console.error('Error processing reference image:', error);
-        return res.status(500).json({ error: 'Failed to process reference image' });
+        await prisma.designGeneration.update({
+          where: { id: jobId },
+          data: { 
+            status: 'FAILED',
+            metadata: {
+              ...job.metadata,
+              error: error.message
+            }
+          }
+        });
+        return;
       }
     } else {
       // Generate new image without reference
       console.log('Generating image with enhanced prompt');
       generatedImageUrls = await model.generateImage(enhancedPrompt);
     }
-    
+
     if (!generatedImageUrls || generatedImageUrls.length === 0) {
-      return res.status(500).json({ error: 'Failed to generate image' });
+      throw new Error('Failed to generate image');
     }
-    
+
     // Download the generated image and upload to S3
     const generatedImageUrl = generatedImageUrls[0];
     console.log('Downloading generated image:', generatedImageUrl);
@@ -393,10 +386,8 @@ app.post('/api/generate', async (req, res) => {
     const thumbnailSizeInMB = (thumbnailBuffer.length / (1024 * 1024)).toFixed(2);
     console.log('File sizes:', { originalSizeInMB: `${originalSizeInMB}MB`, thumbnailSizeInMB: `${thumbnailSizeInMB}MB` });
 
-    const s3Key = `users/generations/${userId}/${Date.now()}-generated.png`;
+    const s3Key = `users/generations/${job.userId}/${Date.now()}-generated.png`;
     const thumbnailKey = s3Key.replace('.png', '_thumbnail.png');
-    
-    console.log('Uploading generated image and thumbnail to S3');
     
     // Upload original image
     const putCommand = new PutObjectCommand({
@@ -427,33 +418,15 @@ app.post('/api/generate', async (req, res) => {
     
     // Get signed URL for original image
     const finalImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 * 24 * 7 });
-    
-    console.log('Generated URLs:', { finalImageUrl, thumbnailUrl });
-    
-    // Deduct credits from user
-    console.log('Deducting credits:', { userId, creditCost });
-    await prisma.user.update({
-      where: { id: userId },
+
+    // Update the job with success status and results
+    await prisma.designGeneration.update({
+      where: { id: jobId },
       data: {
-        credits: userCredits - creditCost
-      }
-    });
-    
-    // Create a record in the database
-    console.log('Creating design generation record');
-    const designGeneration = await prisma.designGeneration.create({
-      data: {
-        userId,
-        designTypeId,
-        designSubTypeId: designSubtypeId,
-        creditUsed: creditCost,
-        resultImage: s3Key,
         status: 'COMPLETED',
-        prompt: enhancedPrompt,
+        resultImage: s3Key,
         metadata: {
-          prompt: enhancedPrompt,
-          specifications,
-          tags: selectedTags.map(tag => tag.id),
+          ...job.metadata,
           thumbnailImage: thumbnailKey,
           thumbnailUrl: thumbnailUrl,
           fileSizes: {
@@ -463,16 +436,140 @@ app.post('/api/generate', async (req, res) => {
         }
       }
     });
+
+  } catch (error) {
+    console.error('Error processing job:', error);
+    // Update job with error status
+    await prisma.designGeneration.update({
+      where: { id: jobId },
+      data: { 
+        status: 'FAILED',
+        metadata: {
+          ...job.metadata,
+          error: error.message
+        }
+      }
+    });
+  }
+}
+
+// Job status check endpoint
+app.get('/api/jobs/:jobId', async (req, res) => {
+  try {
+    const { jobId } = req.params;
     
-    console.log('Design generation completed successfully:', designGeneration.id);
-    return res.status(200).json({
+    const job = await prisma.designGeneration.findUnique({
+      where: { id: jobId }
+    });
+    
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found' });
+    }
+
+    // If job is completed, include the URLs
+    if (job.status === 'COMPLETED') {
+      const getUrlCommand = new GetObjectCommand({
+        Bucket: process.env.AWS_S3_BUCKET_NAME,
+        Key: job.resultImage
+      });
+      const imageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 * 24 * 7 });
+      
+      return res.json({
+        status: job.status,
+        imageUrl,
+        thumbnailUrl: job.metadata.thumbnailUrl,
+        imageKey: job.resultImage,
+        thumbnailKey: job.metadata.thumbnailImage,
+        prompt: job.prompt
+      });
+    }
+    
+    // For other statuses, just return the status and any error
+    return res.json({
+      status: job.status,
+      error: job.metadata?.error
+    });
+    
+  } catch (error) {
+    console.error('Error checking job status:', error);
+    return res.status(500).json({ error: 'Failed to check job status' });
+  }
+});
+
+// Modified generation endpoint to start a job
+app.post('/api/generate', async (req, res) => {
+  try {
+    const { userId, designTypeId, designSubtypeId, tags, specifications, uploadId } = req.body;
+    console.log('Received request:', { userId, designTypeId, designSubtypeId, tags, specifications, uploadId });
+    
+    if (!userId) {
+      return res.status(400).json({ error: 'Missing userId parameter' });
+    }
+    
+    // Load user and verify credit balance
+    const user = await prisma.user.findUnique({
+      where: { id: userId }
+    });
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    
+    // Get design type and calculate credit cost
+    const designType = await prisma.designType.findUnique({
+      where: { id: designTypeId }
+    });
+    
+    if (!designType) {
+      return res.status(404).json({ error: 'Design type not found' });
+    }
+    
+    // Calculate credit cost and check balance
+    const creditCost = designType.creditPrice || 1;
+    const userCredits = user.credits || 0;
+    if (userCredits < creditCost) {
+      return res.status(400).json({ error: 'Insufficient credits' });
+    }
+    
+    // Deduct credits from user
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        credits: userCredits - creditCost
+      }
+    });
+    
+    // Create initial job record
+    const job = await prisma.designGeneration.create({
+      data: {
+        userId,
+        designTypeId,
+        designSubTypeId: designSubtypeId,
+        creditUsed: creditCost,
+        creditCost: creditCost,
+        status: 'PENDING',
+        resultImage: 'pending',
+        prompt: 'Generating prompt...',
+        metadata: {
+          specifications,
+          tags: tags || []
+        },
+        ...(uploadId && {
+          userUploadId: uploadId,
+        })
+      }
+    });
+    
+    // Start the background processing
+    processGenerationJob(job.id).catch(error => {
+      console.error('Error in background job:', error);
+    });
+    
+    // Return immediately with the job ID
+    return res.status(202).json({
       success: true,
-      designGenerationId: designGeneration.id,
-      imageUrl: finalImageUrl,
-      thumbnailUrl: thumbnailUrl,
-      imageKey: s3Key,
-      thumbnailKey: thumbnailKey,
-      prompt: enhancedPrompt
+      message: 'Generation job started',
+      jobId: job.id
     });
     
   } catch (error) {
