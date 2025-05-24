@@ -54,6 +54,10 @@ model User {
   createdAt     DateTime  @default(now()) @map(name: "created_at")
   updatedAt     DateTime  @default(now()) @map(name: "updated_at")
   isAdmin       Boolean   @default(false)
+  firstName     String?
+  lastName      String?
+  emailNotifications Json?
+  language      String?
 
   accounts Account[]
   sessions Session[]
@@ -70,6 +74,7 @@ model User {
   designGenerations      DesignGeneration[]
   uploads                UserUpload[]
   apiKeys                ApiKey[]
+  payments               Payment[]
 
   @@map(name: "users")
 }
@@ -191,12 +196,16 @@ model Plan {
   title               String
   description         String         @db.Text
   featuredImage       String
+  yearlyPrice         Float          @default(0)
+  stripeYearlyPriceId String?        @unique
   monthlyCredits      Int            @default(0)
   storageAllowed      Int            @default(0) // in MB
   price               Float          @default(0)
   stripePriceId       String?        @unique
   stripeProductId     String?        @unique
   isActive            Boolean        @default(true)
+  mostPopular            Boolean        @default(false)
+  benefits            Json?           // Array of strings
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
   
@@ -220,4 +229,55 @@ model ApiKey {
   user            User           @relation(fields: [userId], references: [id])
 
   @@map(name: "api_keys")
+}
+
+model Payment {
+  id         String   @id @default(cuid())
+  userId     String
+  amount     String
+  method     String
+  status     String
+  planId     String?
+  stripeTxId String?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+}
+
+model AppConfig {
+  id                 String   @id @default(cuid())
+  // General Settings
+  siteName           String
+  siteDescription    String
+  contactEmail       String
+  supportEmail       String
+
+  // API Settings
+  openaiApiKey       String
+  stripeSecretKey    String
+  stripeWebhookSecret String
+
+  // Storage Settings (S3 only)
+  awsAccessKeyId     String
+  awsSecretAccessKey String
+  awsRegion          String
+  s3BucketName       String
+
+  // Email Settings
+  smtpHost           String
+  smtpPort           Int
+  smtpUsername       String
+  smtpPassword       String
+  smtpEncryption     String
+
+  // Prompt Engineering
+  systemPrompt       String
+  userPrompt         String
+
+  // Database URL
+  databaseUrl        String
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map(name: "app_config")
 }

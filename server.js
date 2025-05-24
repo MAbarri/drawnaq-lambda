@@ -21,19 +21,39 @@ const app = express();
 const port = process.env.PORT || 3500;
 
 // Initialize AWS services, OpenAI, and Prisma
-const s3 = new S3Client({
-  region: process.env.AWS_REGION,
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-  }
-});
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
-
 const prisma = new PrismaClient();
+
+// Load AppConfig from DB at startup
+let appConfig = null;
+async function loadAppConfig() {
+  if (!appConfig) {
+    appConfig = await prisma.appConfig.findFirst();
+    if (!appConfig) throw new Error('AppConfig not found in database');
+  }
+  return appConfig;
+}
+
+// Helper to get initialized S3 and OpenAI clients using config
+let s3 = null;
+let openai = null;
+async function getClients() {
+  const config = await loadAppConfig();
+  if (!s3) {
+    s3 = new S3Client({
+      region: config.awsRegion,
+      credentials: {
+        accessKeyId: config.awsAccessKeyId,
+        secretAccessKey: config.awsSecretAccessKey,
+      }
+    });
+  }
+  if (!openai) {
+    openai = new OpenAI({
+      apiKey: config.openaiApiKey,
+    });
+  }
+  return { s3, openai, config };
+}
 
 // Middleware
 app.use(cors());
@@ -65,33 +85,24 @@ const AI_MODELS = {
     name: 'openai',
     generatePrompt: async (basePrompt, specifications, style, type) => {
       try {
-        console.log('Generating optimized prompt with GPT-4');
+        const { openai, config } = await getClients();
+        const systemPrompt = config.systemPrompt;
+        let userPrompt = config.userPrompt;
+        userPrompt = userPrompt
+          .replace('{basePrompt}', basePrompt)
+          .replace('{type}', type)
+          .replace('{specifications}', specifications || 'None')
+          .replace('{style}', style || 'None');
         const response = await openai.chat.completions.create({
           model: "gpt-4",
           messages: [
-            {
-              role: "system",
-              content: "You are an expert at creating detailed, descriptive prompts for gpt-image-1 image generation. Your goal is to enhance the given prompt with more details and artistic direction while maintaining the original intent. Focus on adding specific details about composition, lighting, style, mood, and technical aspects that will result in high-quality, professional images."
-            },
-            {
-              role: "user",
-              content: `Please create an optimized DALL-E 3 prompt based on the following information:
-              Base Description: ${basePrompt}
-              Type of Design: ${type}
-              Additional Specifications: ${specifications || 'None'}
-              Style Elements: ${style || 'None'}
-              
-              Return ONLY the enhanced prompt text, without any explanations or additional text, make sure the prompt is about generating 1 single image
-              Make sure the prompt is not too long, keep it short and concise
-              Make sure the prompt is an image Edit prompt, do not add any details that are not included in the original prompt`
-            }
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt }
           ],
           temperature: 0.7,
           max_tokens: 500
         });
-        
         const enhancedPrompt = response.choices[0].message.content.trim();
-        console.log('Generated enhanced prompt:', enhancedPrompt);
         return enhancedPrompt;
       } catch (error) {
         console.error('Error generating enhanced prompt:', error);
@@ -102,38 +113,30 @@ const AI_MODELS = {
       let lastError;
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          console.log(`Generating image with OpenAI DALL-E 3 (Attempt ${attempt}/${maxRetries})`);
+          const { openai } = await getClients();
           const response = await openai.images.generate({
             model: 'dall-e-3',
             prompt,
             n,
             size,
           });
-          
-          console.log('OpenAI image generation successful', response);
           return response.data.map(image => image.url);
         } catch (error) {
           lastError = error;
-          console.error(`Error generating image (Attempt ${attempt}/${maxRetries}):`, error);
-          
           if (attempt < maxRetries) {
             const delay = Math.pow(2, attempt) * 1000;
-            console.log(`Retrying in ${delay/1000} seconds...`);
             await sleep(delay);
           }
         }
       }
-      
       throw new Error(`Failed to generate image after ${maxRetries} attempts: ${lastError.message}`);
     },
     editImage: async (imageBuffer, prompt, size = '1024x1024', n = 1, maxRetries = 3) => {
       let lastError;
       let tempFile = null;
-      
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          console.log(`Editing image with OpenAI DALL-E 3 (Attempt ${attempt}/${maxRetries})`);
-          
+          const { openai } = await getClients();
           // Convert image to RGBA PNG format
           console.log('Converting image to RGBA format');
           const processedImageBuffer = await sharp(imageBuffer)
@@ -166,29 +169,24 @@ const AI_MODELS = {
           return response.data.map(image => image.url);
         } catch (error) {
           lastError = error;
-          console.error(`Error editing image (Attempt ${attempt}/${maxRetries}):`, error);
-          
           if (attempt < maxRetries) {
             const delay = 10 * 1000;
-            console.log(`Retrying in ${delay/1000} seconds...`);
             await sleep(delay);
           }
         } finally {
-          // Cleanup temporary file
           if (tempFile) {
             await tempFile.cleanup();
           }
         }
       }
-      
       throw new Error(`Failed to edit image after ${maxRetries} attempts: ${lastError.message}`);
     },
     editImagesWithGPT: async (imageBuffers, prompt, maxRetries = 3) => {
       let lastError;
       let tempFiles = [];
-      
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
+          const { openai, s3, config } = await getClients();
           console.log(`Editing images with GPT-Image-1 (Attempt ${attempt}/${maxRetries})`);
           
           // Convert buffer to OpenAI file
@@ -217,7 +215,7 @@ const AI_MODELS = {
           // Get URL for the result (using S3 instead of OpenAI files API)
           const s3Key = `temp/gpt-image-1/${Date.now()}.png`;
           const putCommand = new PutObjectCommand({
-            Bucket: process.env.AWS_S3_BUCKET_NAME,
+            Bucket: config.s3BucketName,
             Key: s3Key,
             Body: imageBuffer,
             ContentType: 'image/png'
@@ -226,7 +224,7 @@ const AI_MODELS = {
           
           // Get a signed URL
           const getCommand = new GetObjectCommand({
-            Bucket: process.env.AWS_S3_BUCKET_NAME,
+            Bucket: config.s3BucketName,
             Key: s3Key
           });
           const url = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
@@ -240,22 +238,17 @@ const AI_MODELS = {
           
         } catch (error) {
           lastError = error;
-          console.error(`Error editing images (Attempt ${attempt}/${maxRetries}):`, error);
-          
           if (attempt < maxRetries) {
             const delay = Math.pow(2, attempt) * 1000;
-            console.log(`Retrying in ${delay/1000} seconds...`);
             await sleep(delay);
           }
         } finally {
-          // Cleanup all temporary files
           for (const tempFile of tempFiles) {
             await tempFile.cleanup();
           }
           tempFiles = [];
         }
       }
-      
       throw new Error(`Failed to edit images after ${maxRetries} attempts: ${lastError.message}`);
     }
   }
@@ -325,19 +318,18 @@ async function processGenerationJob(jobId) {
     if (job.userUploadId) {
       try {
         console.log('Processing reference image from upload:', job.userUpload.fileUrl);
+        const { s3, config } = await getClients();
         const getCommand = new GetObjectCommand({
-          Bucket: process.env.AWS_S3_BUCKET_NAME,
+          Bucket: config.s3BucketName,
           Key: job.userUpload.fileUrl
         });
         const s3Object = await s3.send(getCommand);
-        
         // Convert stream to buffer
         const chunks = [];
         for await (const chunk of s3Object.Body) {
           chunks.push(chunk);
         }
         const fileBuffer = Buffer.concat(chunks);
-        
         // Generate image using the new editImagesWithGPT function
         console.log('Editing images with GPT-Image-1');
         const result = await model.editImagesWithGPT([fileBuffer], enhancedPrompt);
@@ -371,7 +363,6 @@ async function processGenerationJob(jobId) {
     console.log('Downloading generated image:', generatedImageUrl);
     const imageResponse = await axios.get(generatedImageUrl, { responseType: 'arraybuffer' });
     const imageBuffer = Buffer.from(imageResponse.data);
-    
     // Generate thumbnail
     console.log('Generating thumbnail');
     const thumbnailBuffer = await sharp(imageBuffer)
@@ -380,24 +371,21 @@ async function processGenerationJob(jobId) {
         background: { r: 255, g: 255, b: 255, alpha: 0 }
       })
       .toBuffer();
-
     // Calculate file sizes
     const originalSizeInMB = (imageBuffer.length / (1024 * 1024)).toFixed(2);
     const thumbnailSizeInMB = (thumbnailBuffer.length / (1024 * 1024)).toFixed(2);
     console.log('File sizes:', { originalSizeInMB: `${originalSizeInMB}MB`, thumbnailSizeInMB: `${thumbnailSizeInMB}MB` });
-
+    const { s3, config } = await getClients();
     const s3Key = `users/generations/${job.userId}/${Date.now()}-generated.png`;
     const thumbnailKey = s3Key.replace('.png', '_thumbnail.png');
-    
     // Upload original image
     const putCommand = new PutObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET_NAME,
+      Bucket: config.s3BucketName,
       Key: s3Key,
       Body: imageBuffer,
       ContentType: 'image/png'
     });
     await s3.send(putCommand);
-    
     // Upload thumbnail to public bucket
     const putThumbnailCommand = new PutObjectCommand({
       Bucket: 'drawnaq-thumbnails',
@@ -406,19 +394,15 @@ async function processGenerationJob(jobId) {
       ContentType: 'image/png'
     });
     await s3.send(putThumbnailCommand);
-    
     // Generate signed URL for original image
     const getUrlCommand = new GetObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET_NAME,
+      Bucket: config.s3BucketName,
       Key: s3Key
     });
-    
     // Generate direct public URL for thumbnail
-    const thumbnailUrl = `https://drawnaq-thumbnails.s3.${process.env.AWS_REGION}.amazonaws.com/${thumbnailKey}`;
-    
+    const thumbnailUrl = `https://drawnaq-thumbnails.s3.${config.awsRegion}.amazonaws.com/${thumbnailKey}`;
     // Get signed URL for original image
     const finalImageUrl = await getSignedUrl(s3, getUrlCommand, { expiresIn: 3600 * 24 * 7 });
-
     // Update the job with success status and results
     await prisma.designGeneration.update({
       where: { id: jobId },
