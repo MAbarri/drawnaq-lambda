@@ -83,16 +83,16 @@ async function saveBufferToTemp(buffer, extension = '.png') {
 const AI_MODELS = {
   OPENAI: {
     name: 'openai',
-    generatePrompt: async (basePrompt, specifications, style, type) => {
+    generatePrompt: async (basePrompt, subtypePrompt, tagPrompts, specifications) => {
       try {
         const { openai, config } = await getClients();
         const systemPrompt = config.systemPrompt;
         let userPrompt = config.userPrompt;
         userPrompt = userPrompt
           .replace('{basePrompt}', basePrompt)
-          .replace('{type}', type)
-          .replace('{specifications}', specifications || 'None')
-          .replace('{style}', style || 'None');
+          .replace('{subtypePrompt}', subtypePrompt)
+          .replace('{tagPrompts}', tagPrompts)
+          .replace('{specifications}', specifications || 'None');
         const response = await openai.chat.completions.create({
           model: "gpt-4",
           messages: [
@@ -281,9 +281,11 @@ async function processGenerationJob(jobId) {
 
     // Build the prompt
     let basePrompt = job.designType.prompt || '';
-    if (job.designSubType) {
-      basePrompt = basePrompt.replace('{subtype}', job.designSubType.title);
-    }
+
+    let subtypePrompt = job.designSubType.prompt || '';
+
+    let tagPrompts = job.tags.map(tag => tag.prompt || '').join('.\n');
+
     
     // Prepare style elements
     const styleElements = job.tags.length > 0 
@@ -295,9 +297,9 @@ async function processGenerationJob(jobId) {
     console.log('Generating enhanced prompt');
     const enhancedPrompt = await model.generatePrompt(
       basePrompt,
-      job.metadata.specifications,
-      styleElements,
-      job.designType.title
+      subtypePrompt,
+      tagPrompts,
+      job.metadata.specifications
     );
 
     // Update job with the enhanced prompt
