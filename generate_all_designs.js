@@ -23,13 +23,11 @@ async function generateAndUploadImage({
     specifications
   );
   console.log('image...')
-  const imageUrls = await AI_MODELS.OPENAI.generateImage(prompt);
-  const imageUrl = imageUrls[0];
-  const imageRes = await axios.get(imageUrl, { responseType: 'arraybuffer' });
+  const result = await AI_MODELS.OPENAI.editImagesWithGPT(null, prompt);
+  const imageBuffer = result.buffer;
   const filePath = path.join('output', fileName);
-  await fs.writeFile(filePath, imageRes.data);
+  await fs.writeFile(filePath, imageBuffer);
   
-  const imageBuffer = Buffer.from(imageRes.data);
   const { s3, config } = await getClients();
   await s3.send(new PutObjectCommand({
     Bucket: config.s3BucketName,
@@ -37,7 +35,7 @@ async function generateAndUploadImage({
     Body: imageBuffer,
     ContentType: 'image/png'
   }));
-  
+
   const publicUrl = `https://${config.s3BucketName}.s3.${config.awsRegion}.amazonaws.com/${s3Key}`;
   console.log('saving designTag...')
   if (updateTagId) {
@@ -69,8 +67,8 @@ async function main() {
   for (const type of designTypes) {
     console.log(`Processing type: ${type.title}`);
     
-    const typeSubtypes = subtypes.filter(st => st.parentDesignTypeId === type.id);
-    const typeTags = tags.filter(st => st.parentDesignTypeId === type.id);
+    const typeSubtypes = subtypes.filter(st => st.parentDesignTypeId === type.id && (!st.featuredImage || st.featuredImage == "" || !st.featuredImage.includes("https://drawnaq.s3.us-west-2.amazonaws.com")));
+    const typeTags = tags.filter(st => st.parentDesignTypeId === type.id && (!st.featuredImage || st.featuredImage == "" || !st.featuredImage.includes("https://drawnaq.s3.us-west-2.amazonaws.com")));
     
     console.log(`Processing ${typeSubtypes.length} subtypes`);
     

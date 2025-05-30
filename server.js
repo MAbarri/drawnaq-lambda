@@ -188,23 +188,35 @@ const AI_MODELS = {
         try {
           const { openai, s3, config } = await getClients();
           console.log(`Editing images with GPT-Image-1 (Attempt ${attempt}/${maxRetries})`);
-          
-          // Convert buffer to OpenAI file
-          const tempFile = await saveBufferToTemp(imageBuffers[0]); // Take first image
-          tempFiles.push(tempFile);
-          
-          const image = await toFile(fsSync.createReadStream(tempFile.filePath), null, {
-            type: 'image/png'
-          });
-          
-          console.log('Calling OpenAI GPT-Image-1 API');
-          const response = await openai.images.edit({
-            model: 'gpt-image-1',
-            image,
-            prompt
-          });
-          
-          console.log('OpenAI GPT-Image-1 edit successful');
+          let response;
+          console.log('prompt', prompt)
+          if (!imageBuffers) {
+            console.log('Calling OpenAI GPT-Image-1 API');
+            response = await openai.images.generate({
+              model: 'gpt-image-1',
+              prompt
+            });
+
+            console.log('OpenAI GPT-Image-1 edit successful');
+          } else {
+
+            // Convert buffer to OpenAI file
+            const tempFile = await saveBufferToTemp(imageBuffers[0]); // Take first image
+            tempFiles.push(tempFile);
+            
+            const image = await toFile(fsSync.createReadStream(tempFile.filePath), null, {
+              type: 'image/png'
+            });
+            
+            console.log('Calling OpenAI GPT-Image-1 API');
+            response = await openai.images.edit({
+              model: 'gpt-image-1',
+              image,
+              prompt
+            });
+            
+            console.log('OpenAI GPT-Image-1 edit successful');
+          }
           
           // Convert base64 to buffer
           const imageBuffer = Buffer.from(response.data[0].b64_json, 'base64');
@@ -237,6 +249,7 @@ const AI_MODELS = {
           };
           
         } catch (error) {
+          console.error(error)
           lastError = error;
           if (attempt < maxRetries) {
             const delay = Math.pow(2, attempt) * 1000;
