@@ -194,7 +194,8 @@ const AI_MODELS = {
             console.log('Calling OpenAI GPT-Image-1 API');
             response = await openai.images.generate({
               model: 'gpt-image-1',
-              prompt
+              prompt,
+              moderation: 'low'
             });
 
             console.log('OpenAI GPT-Image-1 edit successful');
