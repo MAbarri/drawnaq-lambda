@@ -550,9 +550,9 @@ app.post('/api/generate', async (req, res) => {
         status: 'PENDING',
         resultImage: 'pending',
         prompt: 'Generating prompt...',
+        tags: tags && tags.length > 0 ? { connect: tags.map(id => ({ id })) } : undefined,
         metadata: {
           specifications,
-          tags: tags || []
         },
         ...(uploadId && {
           userUploadId: uploadId,
