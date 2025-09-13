@@ -68,7 +68,7 @@ model User {
   stripeCurrentPeriodEnd DateTime? @map(name: "stripe_current_period_end")
   
   // New relations
-  credits                Int       @default(0)
+  credits                Int       @default(15)
   planId                 String?
   plan                   Plan?     @relation(fields: [planId], references: [id])
   designGenerations      DesignGeneration[]
@@ -130,6 +130,7 @@ model DesignSubType {
   parentDesignTypeId String
   parentDesignType   DesignType   @relation(fields: [parentDesignTypeId], references: [id])
   generations        DesignGeneration[]
+  tags              DesignSubTypeTag[]
 
   @@map(name: "design_subtypes")
 }
@@ -141,6 +142,7 @@ model DesignTag {
   featuredImage   String
   bluredFeatured  String?        // Metadata for blurred featured image
   prompt          String         @db.Text
+  creditPrice     Int            @default(1)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   isActive        Boolean        @default(true)
@@ -149,8 +151,24 @@ model DesignTag {
   parentDesignTypeId String
   parentDesignType   DesignType   @relation(fields: [parentDesignTypeId], references: [id])
   generations        DesignGeneration[]
+  subtypes           DesignSubTypeTag[]
 
   @@map(name: "design_tags")
+}
+
+// Junction table for many-to-many relationship between DesignSubType and DesignTag
+model DesignSubTypeTag {
+  id                String         @id @default(cuid())
+  designSubTypeId   String
+  designTagId       String
+  createdAt         DateTime       @default(now())
+  
+  // Relations
+  designSubType     DesignSubType  @relation(fields: [designSubTypeId], references: [id], onDelete: Cascade)
+  designTag         DesignTag      @relation(fields: [designTagId], references: [id], onDelete: Cascade)
+  
+  @@unique([designSubTypeId, designTagId])
+  @@map(name: "design_subtype_tags")
 }
 
 model DesignGeneration {
@@ -259,6 +277,15 @@ model AppConfig {
   openaiApiKey       String
   stripeSecretKey    String
   stripeWebhookSecret String
+
+  // Azure OpenAI Settings
+  azureOpenAIApiKey  String?
+  azureOpenAIApiEndpoint String?
+  azureOpenAITextApiVersion String?
+  azureOpenAITextModelName String?
+  azureOpenAITextModelDeployment String?
+  azureOpenAIImageApiVersion String?
+  azureOpenAIImageModelDeployment String?
 
   // Storage Settings (S3 only)
   awsAccessKeyId     String

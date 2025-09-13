@@ -49,7 +49,7 @@ async function processModel(modelName) {
   // Filter in JS
   const filtered = records.filter(record => {
     const hasFeatured = record.featuredImage && record.featuredImage !== '';
-    const needsBlur = !record.bluredFeatured || record.bluredFeatured === '';
+    const needsBlur = true;
     return hasFeatured && needsBlur;
   });
   for (const record of filtered) {

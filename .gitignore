@@ -43,3 +43,6 @@ Thumbs.db
 
 /function/*
 function.zip
+
+/output/*
+/images_to_hash/*
