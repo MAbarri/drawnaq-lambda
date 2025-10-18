@@ -39,7 +39,7 @@ async function extractS3KeyFromUrl(url) {
 }
 
 async function generateAndUploadImage({
-  basePrompt, subtypePrompt, tagPrompts, specifications, fileName, s3Key, updateTagId = null, updateTypeId = null, maxRetries = 3 }) {
+  basePrompt, subtypePrompt, tagPrompts, specifications, fileName, s3Key, updateTagId = null, updateTypeId = null, updateSubTypeId = null, maxRetries = 3 }) {
   
   let lastError;
   
@@ -76,9 +76,16 @@ async function generateAndUploadImage({
         });
       }
       if (updateTypeId) {
-        console.log('Saving designSUBTYPE...:', updateTypeId, publicUrl)
-        await prisma.designSubType.update({
+        console.log('Saving designTYPE...:', updateTypeId, publicUrl)
+        await prisma.designType.update({
           where: { id: updateTypeId },
+          data: { featuredImage: publicUrl }
+        });
+      }
+      if (updateSubTypeId) {
+        console.log('Saving designSUBTYPE...:', updateSubTypeId, publicUrl)
+        await prisma.designSubType.update({
+          where: { id: updateSubTypeId },
           data: { featuredImage: publicUrl }
         });
       }
@@ -102,48 +109,101 @@ async function generateAndUploadImage({
 }
 
 async function main() {
-  console.log('Starting design tag regeneration...');
+  console.log('Starting design regeneration for types, subtypes, and tags...');
   await ensureDir('output');
 
-  const designTypes = await prisma.designType.findMany();
-  const tags = await prisma.designTag.findMany();
+  // Get all design types with isDev = true
+  const designTypes = await prisma.designType.findMany({
+    where: { isDev: true }
+  });
   
-  console.log(`Processing ${designTypes.length} design types for tags only...`);
+  console.log(`Processing ${designTypes.length} design types with isDev=true...`);
 
-  // Only process tags that don't have "/tags/" in their featuredImage (not yet processed)
   for (const type of designTypes) {
     console.log(`Processing type: ${type.title}`);
     
-    const typeTags = tags.filter(tag => 
-      tag.parentDesignTypeId === type.id && 
-      (!tag.featuredImage || !tag.featuredImage.includes('/tags/'))
-    );
+    // Filter for types with empty featuredImage or containing 'unsplash'
+    const shouldProcessType = !type.featuredImage || type.featuredImage.includes('unsplash');
     
-    console.log(`Processing ${typeTags.length} tags for type: ${type.title}`);
-    
-    for (const [tagIndex, tag] of typeTags.entries()) {
-      console.log(`Processing tag ${tagIndex + 1}/${typeTags.length}: ${tag.title || tag.id}`);
+    if (shouldProcessType) {
+      console.log(`Generating image for type: ${type.title}`);
       try {
         await generateAndUploadImage({
           basePrompt: type.prompt || '',
           subtypePrompt: '',
-          tagPrompts: tag.prompt || '',
+          tagPrompts: '',
           specifications: '',
-          fileName: `${type.id}_${tag.id}.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
-          s3Key: `app/tags/${tag.title || tag.id}.png`,
-          updateTagId: tag.id
+          fileName: `${type.id}_type.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
+          s3Key: `app/types/${type.title || type.id}.png`,
+          updateTypeId: type.id
         });
-        console.log(`✅ Successfully processed tag: ${tag.title || tag.id}`);
+        console.log(`✅ Successfully processed type: ${type.title}`);
       } catch (error) {
-        console.error(`❌ Failed to process tag ${tag.title || tag.id} after all retries:`, error.message);
-        console.log(`⏭️  Continuing to next tag...`);
-        // Continue to next tag instead of stopping the entire script
+        console.error(`❌ Failed to process type ${type.title} after all retries:`, error.message);
+      }
+    }
+    
+    // Get subtypes for this type
+    const subtypes = await prisma.designSubType.findMany({
+      where: { parentDesignTypeId: type.id }
+    });
+    
+    console.log(`Processing ${subtypes.length} subtypes for type: ${type.title}`);
+    
+    for (const [subtypeIndex, subtype] of subtypes.entries()) {
+      const shouldProcessSubtype = !subtype.featuredImage || subtype.featuredImage.includes('unsplash');
+      
+      if (shouldProcessSubtype) {
+        console.log(`Processing subtype ${subtypeIndex + 1}/${subtypes.length}: ${subtype.title || subtype.id}`);
+        try {
+        await generateAndUploadImage({
+          basePrompt: type.prompt || '',
+          subtypePrompt: subtype.prompt || '',
+          tagPrompts: '',
+          specifications: '',
+          fileName: `${type.id}_${subtype.id}_subtype.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
+          s3Key: `app/subtypes/${subtype.title || subtype.id}.png`,
+          updateSubTypeId: subtype.id
+        });
+          console.log(`✅ Successfully processed subtype: ${subtype.title || subtype.id}`);
+        } catch (error) {
+          console.error(`❌ Failed to process subtype ${subtype.title || subtype.id} after all retries:`, error.message);
+        }
+      }
+    }
+    
+    // Get tags for this type
+    const tags = await prisma.designTag.findMany({
+      where: { parentDesignTypeId: type.id }
+    });
+    
+    console.log(`Processing ${tags.length} tags for type: ${type.title}`);
+    
+    for (const [tagIndex, tag] of tags.entries()) {
+      const shouldProcessTag = !tag.featuredImage || tag.featuredImage.includes('unsplash');
+      
+      if (shouldProcessTag) {
+        console.log(`Processing tag ${tagIndex + 1}/${tags.length}: ${tag.title || tag.id}`);
+        try {
+          await generateAndUploadImage({
+            basePrompt: type.prompt || '',
+            subtypePrompt: '',
+            tagPrompts: tag.prompt || '',
+            specifications: '',
+            fileName: `${type.id}_${tag.id}_tag.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
+            s3Key: `app/tags/${tag.title || tag.id}.png`,
+            updateTagId: tag.id
+          });
+          console.log(`✅ Successfully processed tag: ${tag.title || tag.id}`);
+        } catch (error) {
+          console.error(`❌ Failed to process tag ${tag.title || tag.id} after all retries:`, error.message);
+        }
       }
     }
   }
   
   await prisma.$disconnect();
-  console.log('Design tag regeneration completed');
+  console.log('Design regeneration completed');
 }
 
 main().catch(err => {

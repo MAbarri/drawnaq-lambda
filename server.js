@@ -18,7 +18,7 @@ const os = require('os');
 
 // Initialize Express app
 const app = express();
-const port = process.env.PORT || 3000;
+const port = process.env.PORT || 3500;
 
 // Initialize AWS services, AzureOpenAI, and Prisma
 const prisma = new PrismaClient();
@@ -412,7 +412,6 @@ async function processGenerationJob(jobId, maxRetries = 3) {
       });
 
       let generatedImageUrls;
-      console.log('job', job)
       // Check if we have an uploaded image to edit
       if (job.userUploadId) {
         try {
@@ -687,7 +686,7 @@ app.post('/api/generate', async (req, res) => {
   }
 });
 
-// Health check endpoint
+// Health check endpoints
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'healthy' });
 });
@@ -703,7 +702,7 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(port, '0.0.0.0', () => {
+  app.listen(port, () => {
     console.log(`Server running on port ${port}`);
   });
 }

@@ -68,7 +68,7 @@ model User {
   stripeCurrentPeriodEnd DateTime? @map(name: "stripe_current_period_end")
   
   // New relations
-  credits                Int       @default(15)
+  credits                Int       @default(115)
   planId                 String?
   plan                   Plan?     @relation(fields: [planId], references: [id])
   designGenerations      DesignGeneration[]
@@ -102,12 +102,14 @@ model DesignType {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   isActive        Boolean        @default(true)
+  isDev           Boolean        @default(false)  // Dev/Prod flag - false = prod, true = dev
   order           Int            @default(0)
   
   // Relations
   subtypes        DesignSubType[]
   tags            DesignTag[]
   generations     DesignGeneration[]
+  templates       Template[]
 
   @@map(name: "design_types")
 }
@@ -131,6 +133,7 @@ model DesignSubType {
   parentDesignType   DesignType   @relation(fields: [parentDesignTypeId], references: [id])
   generations        DesignGeneration[]
   tags              DesignSubTypeTag[]
+  templates         Template[]
 
   @@map(name: "design_subtypes")
 }
@@ -152,6 +155,7 @@ model DesignTag {
   parentDesignType   DesignType   @relation(fields: [parentDesignTypeId], references: [id])
   generations        DesignGeneration[]
   subtypes           DesignSubTypeTag[]
+  templates          Template[]
 
   @@map(name: "design_tags")
 }
@@ -193,8 +197,36 @@ model DesignGeneration {
   tags            DesignTag[]
   userUploadId    String?
   userUpload      UserUpload?    @relation(fields: [userUploadId], references: [id])
+  templateId      String?
+  template        Template?      @relation(fields: [templateId], references: [id])
 
   @@map(name: "design_generations")
+}
+
+model Template {
+  id              String         @id @default(cuid())
+  title           String
+  description     String         @db.Text
+  featuredImage   String
+  bluredFeatured  String?        // Metadata for blurred featured image
+  specifications  String         @db.Text            // Additional specifications for the template
+  creditPrice     Int            @default(1)         // Cost in credits to use this template
+  isActive        Boolean        @default(true)
+  order           Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  
+  // Relations - Template configuration
+  designTypeId    String
+  designSubTypeId String?
+  designType      DesignType     @relation(fields: [designTypeId], references: [id])
+  designSubType   DesignSubType? @relation(fields: [designSubTypeId], references: [id])
+  tags            DesignTag[]    // Many-to-many relationship with tags
+  
+  // Relations - Template usage
+  generations     DesignGeneration[]
+
+  @@map(name: "templates")
 }
 
 model UserUpload {
@@ -277,6 +309,7 @@ model AppConfig {
   openaiApiKey       String
   stripeSecretKey    String
   stripeWebhookSecret String
+  resendApiKey       String?
 
   // Azure OpenAI Settings
   azureOpenAIApiKey  String?
