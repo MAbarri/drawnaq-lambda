@@ -134,7 +134,7 @@ async function main() {
           tagPrompts: '',
           specifications: '',
           fileName: `${type.id}_type.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
-          s3Key: `app/types/${type.title || type.id}.png`,
+          s3Key: `app/types/${type.id}_${(type.title || 'type').replace(/[^a-z0-9_\-]/gi, '_')}.png`,
           updateTypeId: type.id
         });
         console.log(`✅ Successfully processed type: ${type.title}`);
@@ -162,7 +162,7 @@ async function main() {
           tagPrompts: '',
           specifications: '',
           fileName: `${type.id}_${subtype.id}_subtype.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
-          s3Key: `app/subtypes/${subtype.title || subtype.id}.png`,
+          s3Key: `app/subtypes/${subtype.id}_${(subtype.title || 'subtype').replace(/[^a-z0-9_\-]/gi, '_')}.png`,
           updateSubTypeId: subtype.id
         });
           console.log(`✅ Successfully processed subtype: ${subtype.title || subtype.id}`);
@@ -191,7 +191,7 @@ async function main() {
             tagPrompts: tag.prompt || '',
             specifications: '',
             fileName: `${type.id}_${tag.id}_tag.png`.replace(/[^a-z0-9_\-\.]/gi, '_'),
-            s3Key: `app/tags/${tag.title || tag.id}.png`,
+            s3Key: `app/tags/${tag.id}_${(tag.title || 'tag').replace(/[^a-z0-9_\-]/gi, '_')}.png`,
             updateTagId: tag.id
           });
           console.log(`✅ Successfully processed tag: ${tag.title || tag.id}`);
