@@ -1,13 +1,10 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider     = "postgresql"
-  url          = env("DATABASE_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 model Account {
@@ -16,21 +13,20 @@ model Account {
   type              String
   provider          String
   providerAccountId String
-  refresh_token     String?  @db.Text
-  access_token      String?  @db.Text
+  refresh_token     String?
+  access_token      String?
   expires_at        Int?
   token_type        String?
   scope             String?
-  id_token          String?  @db.Text
+  id_token          String?
   session_state     String?
-  createdAt         DateTime @default(now()) @map(name: "created_at")
-  updatedAt         DateTime @default(now()) @map(name: "updated_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @default(now()) @map("updated_at")
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
   @@index([userId])
-  @@map(name: "accounts")
+  @@map("accounts")
 }
 
 model Session {
@@ -41,42 +37,38 @@ model Session {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@map(name: "sessions")
+  @@map("sessions")
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String?   @unique
-  emailVerified DateTime?
-  image         String?
-  password      String?
-  createdAt     DateTime  @default(now()) @map(name: "created_at")
-  updatedAt     DateTime  @default(now()) @map(name: "updated_at")
-  isAdmin       Boolean   @default(false)
-  firstName     String?
-  lastName      String?
-  emailNotifications Json?
-  language      String?
-
-  accounts Account[]
-  sessions Session[]
-
-  stripeCustomerId       String?   @unique @map(name: "stripe_customer_id")
-  stripeSubscriptionId   String?   @unique @map(name: "stripe_subscription_id")
-  stripePriceId          String?   @map(name: "stripe_price_id")
-  stripeCurrentPeriodEnd DateTime? @map(name: "stripe_current_period_end")
-  
-  // New relations
-  credits                Int       @default(115)
+  id                     String             @id @default(cuid())
+  name                   String?
+  email                  String?            @unique
+  emailVerified          DateTime?
+  image                  String?
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @default(now()) @map("updated_at")
+  stripeCustomerId       String?            @unique @map("stripe_customer_id")
+  stripeSubscriptionId   String?            @unique @map("stripe_subscription_id")
+  stripePriceId          String?            @map("stripe_price_id")
+  stripeCurrentPeriodEnd DateTime?          @map("stripe_current_period_end")
+  password               String?
+  credits                Int                @default(115)
+  isAdmin                Boolean            @default(false)
   planId                 String?
-  plan                   Plan?     @relation(fields: [planId], references: [id])
-  designGenerations      DesignGeneration[]
-  uploads                UserUpload[]
-  apiKeys                ApiKey[]
+  emailNotifications     Json?
+  firstName              String?
+  language               String?
+  lastName               String?
   payments               Payment[]
+  accounts               Account[]
+  apiKeys                ApiKey[]
+  designGenerations      DesignGeneration[]
+  sessions               Session[]
+  uploads                UserUpload[]
+  plan                   Plan?              @relation(fields: [planId], references: [id])
 
-  @@map(name: "users")
+  @@map("users")
 }
 
 model VerificationToken {
@@ -85,204 +77,184 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
-  @@map(name: "verification_tokens")
+  @@map("verification_tokens")
 }
 
-// Design Platform Models
-
 model DesignType {
-  id              String         @id @default(cuid())
+  id              String             @id @default(cuid())
   title           String
-  description     String         @db.Text
+  description     String
   featuredImage   String
-  bluredFeatured  String?        // Metadata for blurred featured image
-  prompt          String         @db.Text
-  isUploadAllowed Boolean        @default(false)
-  creditPrice     Int            @default(1)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  isActive        Boolean        @default(true)
-  isDev           Boolean        @default(false)  // Dev/Prod flag - false = prod, true = dev
-  order           Int            @default(0)
-  
-  // Relations
+  prompt          String
+  isUploadAllowed Boolean            @default(false)
+  creditPrice     Int                @default(1)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  isActive        Boolean            @default(true)
+  order           Int                @default(0)
+  bluredFeatured  String?
+  isDev           Boolean            @default(false)
+  generations     DesignGeneration[]
   subtypes        DesignSubType[]
   tags            DesignTag[]
-  generations     DesignGeneration[]
   templates       Template[]
 
-  @@map(name: "design_types")
+  @@map("design_types")
 }
 
 model DesignSubType {
-  id              String         @id @default(cuid())
-  title           String
-  description     String         @db.Text
-  prompt          String         @db.Text
-  featuredImage   String
-  bluredFeatured  String?        // Metadata for blurred featured image
-  isUploadAllowed Boolean        @default(false)
-  creditPrice     Int            @default(1)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  isActive        Boolean        @default(true)
-  order           Int            @default(0)
-  
-  // Relations
+  id                 String             @id @default(cuid())
+  title              String
+  description        String
+  prompt             String
+  featuredImage      String
+  isUploadAllowed    Boolean            @default(false)
+  creditPrice        Int                @default(1)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  isActive           Boolean            @default(true)
+  order              Int                @default(0)
   parentDesignTypeId String
-  parentDesignType   DesignType   @relation(fields: [parentDesignTypeId], references: [id])
+  bluredFeatured     String?
   generations        DesignGeneration[]
-  tags              DesignSubTypeTag[]
-  templates         Template[]
+  tags               DesignSubTypeTag[]
+  parentDesignType   DesignType         @relation(fields: [parentDesignTypeId], references: [id])
+  templates          Template[]
 
-  @@map(name: "design_subtypes")
+  @@map("design_subtypes")
 }
 
 model DesignTag {
-  id              String         @id @default(cuid())
-  title           String
-  description     String         @db.Text
-  featuredImage   String
-  bluredFeatured  String?        // Metadata for blurred featured image
-  prompt          String         @db.Text
-  creditPrice     Int            @default(1)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  isActive        Boolean        @default(true)
-  
-  // Relations
+  id                 String             @id @default(cuid())
+  title              String
+  description        String
+  featuredImage      String
+  prompt             String
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  isActive           Boolean            @default(true)
   parentDesignTypeId String
-  parentDesignType   DesignType   @relation(fields: [parentDesignTypeId], references: [id])
-  generations        DesignGeneration[]
+  bluredFeatured     String?
+  creditPrice        Int                @default(1)
   subtypes           DesignSubTypeTag[]
-  templates          Template[]
+  parentDesignType   DesignType         @relation(fields: [parentDesignTypeId], references: [id])
+  generations        DesignGeneration[] @relation("DesignGenerationToDesignTag")
+  templates          Template[]         @relation("DesignTagToTemplate")
 
-  @@map(name: "design_tags")
+  @@map("design_tags")
 }
 
-// Junction table for many-to-many relationship between DesignSubType and DesignTag
 model DesignSubTypeTag {
-  id                String         @id @default(cuid())
-  designSubTypeId   String
-  designTagId       String
-  createdAt         DateTime       @default(now())
-  
-  // Relations
-  designSubType     DesignSubType  @relation(fields: [designSubTypeId], references: [id], onDelete: Cascade)
-  designTag         DesignTag      @relation(fields: [designTagId], references: [id], onDelete: Cascade)
-  
+  id              String        @id @default(cuid())
+  designSubTypeId String
+  designTagId     String
+  createdAt       DateTime      @default(now())
+  designSubType   DesignSubType @relation(fields: [designSubTypeId], references: [id], onDelete: Cascade)
+  designTag       DesignTag     @relation(fields: [designTagId], references: [id], onDelete: Cascade)
+
   @@unique([designSubTypeId, designTagId])
-  @@map(name: "design_subtype_tags")
+  @@map("design_subtype_tags")
 }
 
 model DesignGeneration {
   id              String         @id @default(cuid())
   userId          String
   creditUsed      Int            @default(1)
-  creditCost      Int            @default(1)            // The cost in credits for this generation
   designTypeId    String
   designSubTypeId String?
   resultImage     String
-  status          String         @default("pending") // pending, processing, completed, failed
+  status          String         @default("pending")
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
-  metadata        Json?          // For storing additional data like parameters used
-  prompt          String         @db.Text            // The prompt used to generate the design
-  name            String?        @db.Text            // The user-defined name for the design
-  
-  // Relations
-  user            User           @relation(fields: [userId], references: [id])
-  designType      DesignType     @relation(fields: [designTypeId], references: [id])
-  designSubType   DesignSubType? @relation(fields: [designSubTypeId], references: [id])
-  tags            DesignTag[]
+  metadata        Json?
   userUploadId    String?
-  userUpload      UserUpload?    @relation(fields: [userUploadId], references: [id])
+  prompt          String
+  creditCost      Int            @default(1)
+  name            String?
   templateId      String?
+  designSubType   DesignSubType? @relation(fields: [designSubTypeId], references: [id])
+  designType      DesignType     @relation(fields: [designTypeId], references: [id])
   template        Template?      @relation(fields: [templateId], references: [id])
+  user            User           @relation(fields: [userId], references: [id])
+  userUpload      UserUpload?    @relation(fields: [userUploadId], references: [id])
+  tags            DesignTag[]    @relation("DesignGenerationToDesignTag")
+  referenceGenerationId String?
+  referenceGeneration   DesignGeneration? @relation("GenerationReference", fields: [referenceGenerationId], references: [id])
+  referencedBy          DesignGeneration[] @relation("GenerationReference")
 
-  @@map(name: "design_generations")
+  @@map("design_generations")
 }
 
 model Template {
-  id              String         @id @default(cuid())
+  id              String             @id @default(cuid())
   title           String
-  description     String         @db.Text
+  description     String
   featuredImage   String
-  bluredFeatured  String?        // Metadata for blurred featured image
-  specifications  String         @db.Text            // Additional specifications for the template
-  creditPrice     Int            @default(1)         // Cost in credits to use this template
-  isActive        Boolean        @default(true)
-  order           Int            @default(0)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  
-  // Relations - Template configuration
+  bluredFeatured  String?
+  specifications  String
+  creditPrice     Int                @default(1)
+  isActive        Boolean            @default(true)
+  order           Int                @default(0)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
   designTypeId    String
   designSubTypeId String?
-  designType      DesignType     @relation(fields: [designTypeId], references: [id])
-  designSubType   DesignSubType? @relation(fields: [designSubTypeId], references: [id])
-  tags            DesignTag[]    // Many-to-many relationship with tags
-  
-  // Relations - Template usage
   generations     DesignGeneration[]
+  designSubType   DesignSubType?     @relation(fields: [designSubTypeId], references: [id])
+  designType      DesignType         @relation(fields: [designTypeId], references: [id])
+  tags            DesignTag[]        @relation("DesignTagToTemplate")
 
-  @@map(name: "templates")
+  @@map("templates")
 }
 
 model UserUpload {
-  id              String         @id @default(cuid())
-  userId          String
-  fileUrl         String
-  fileType        String         // image, document, etc.
-  fileSize        Int            // in bytes
-  createdAt       DateTime       @default(now())
-  
-  // Relations
-  user            User           @relation(fields: [userId], references: [id])
-  generations     DesignGeneration[]
+  id          String             @id @default(cuid())
+  userId      String
+  fileUrl     String
+  fileType    String
+  fileSize    Int
+  createdAt   DateTime           @default(now())
+  generations DesignGeneration[]
+  user        User               @relation(fields: [userId], references: [id])
 
-  @@map(name: "user_uploads")
+  @@map("user_uploads")
 }
 
 model Plan {
-  id                  String         @id @default(cuid())
+  id                  String   @id @default(cuid())
   title               String
-  description         String         @db.Text
+  description         String
   featuredImage       String
-  bluredFeatured      String?        // Metadata for blurred featured image
-  yearlyPrice         Float          @default(0)
-  stripeYearlyPriceId String?        @unique
-  monthlyCredits      Int            @default(0)
-  storageAllowed      Int            @default(0) // in MB
-  price               Float          @default(0)
-  stripePriceId       String?        @unique
-  stripeProductId     String?        @unique
-  isActive            Boolean        @default(true)
-  mostPopular            Boolean        @default(false)
-  benefits            Json?           // Array of strings
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
-  
-  // Relations
+  monthlyCredits      Int      @default(0)
+  storageAllowed      Int      @default(0)
+  price               Float    @default(0)
+  stripePriceId       String?  @unique
+  stripeProductId     String?  @unique
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  stripeYearlyPriceId String?  @unique
+  yearlyPrice         Float    @default(0)
+  benefits            Json?
+  mostPopular         Boolean  @default(false)
+  bluredFeatured      String?
   users               User[]
 
-  @@map(name: "plans")
+  @@map("plans")
 }
 
 model ApiKey {
-  id              String         @id @default(cuid())
-  userId          String
-  apiKey          String         @unique
-  name            String         @default("Default")
-  isActive        Boolean        @default(true)
-  lastUsed        DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  
-  // Relations
-  user            User           @relation(fields: [userId], references: [id])
+  id        String    @id @default(cuid())
+  userId    String
+  apiKey    String    @unique
+  name      String    @default("Default")
+  isActive  Boolean   @default(true)
+  lastUsed  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id])
 
-  @@map(name: "api_keys")
+  @@map("api_keys")
 }
 
 model Payment {
@@ -298,50 +270,36 @@ model Payment {
 }
 
 model AppConfig {
-  id                 String   @id @default(cuid())
-  // General Settings
-  siteName           String
-  siteDescription    String
-  contactEmail       String
-  supportEmail       String
-
-  // API Settings
-  openaiApiKey       String
-  stripeSecretKey    String
-  stripeWebhookSecret String
-  resendApiKey       String?
-
-  // Azure OpenAI Settings
-  azureOpenAIApiKey  String?
-  azureOpenAIApiEndpoint String?
-  azureOpenAITextApiVersion String?
-  azureOpenAITextModelName String?
-  azureOpenAITextModelDeployment String?
-  azureOpenAIImageApiVersion String?
+  id                              String   @id @default(cuid())
+  siteName                        String
+  siteDescription                 String
+  contactEmail                    String
+  supportEmail                    String
+  openaiApiKey                    String
+  stripeSecretKey                 String
+  stripeWebhookSecret             String
+  awsAccessKeyId                  String
+  awsSecretAccessKey              String
+  awsRegion                       String
+  s3BucketName                    String
+  smtpHost                        String
+  smtpPort                        Int
+  smtpUsername                    String
+  smtpPassword                    String
+  smtpEncryption                  String
+  systemPrompt                    String
+  userPrompt                      String
+  createdAt                       DateTime @default(now())
+  updatedAt                       DateTime @updatedAt
+  databaseUrl                     String
+  azureOpenAIApiEndpoint          String?
+  azureOpenAIApiKey               String?
+  azureOpenAIImageApiVersion      String?
   azureOpenAIImageModelDeployment String?
+  azureOpenAITextApiVersion       String?
+  azureOpenAITextModelDeployment  String?
+  azureOpenAITextModelName        String?
+  resendApiKey                    String?
 
-  // Storage Settings (S3 only)
-  awsAccessKeyId     String
-  awsSecretAccessKey String
-  awsRegion          String
-  s3BucketName       String
-
-  // Email Settings
-  smtpHost           String
-  smtpPort           Int
-  smtpUsername       String
-  smtpPassword       String
-  smtpEncryption     String
-
-  // Prompt Engineering
-  systemPrompt       String
-  userPrompt         String
-
-  // Database URL
-  databaseUrl        String
-
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-
-  @@map(name: "app_config")
+  @@map("app_config")
 }

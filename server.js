@@ -18,7 +18,7 @@ const os = require('os');
 
 // Initialize Express app
 const app = express();
-const port = process.env.PORT || 3500;
+const port = process.env.PORT || 3000;
 
 // Initialize AWS services, AzureOpenAI, and Prisma
 const prisma = new PrismaClient();
@@ -365,7 +365,8 @@ async function processGenerationJob(jobId, maxRetries = 3) {
           designType: true,
           designSubType: true,
           tags: true,
-          userUpload: true
+          userUpload: true,
+          referenceGeneration: true
         }
       });
 
@@ -412,8 +413,42 @@ async function processGenerationJob(jobId, maxRetries = 3) {
       });
 
       let generatedImageUrls;
-      // Check if we have an uploaded image to edit
-      if (job.userUploadId) {
+      // Check if we have a reference generation to use
+      if (job.referenceGenerationId) {
+        try {
+          console.log('Processing reference generation:', job.referenceGenerationId);
+          const referenceGeneration = await prisma.designGeneration.findUnique({
+            where: { id: job.referenceGenerationId }
+          });
+
+          if (!referenceGeneration || referenceGeneration.status !== 'COMPLETED') {
+            throw new Error('Reference generation not found or not completed');
+          }
+
+          // Download the reference image from S3
+          const { s3, config } = await getClients();
+          const getCommand = new GetObjectCommand({
+            Bucket: config.s3BucketName,
+            Key: referenceGeneration.resultImage
+          });
+          const s3Object = await s3.send(getCommand);
+          
+          // Convert stream to buffer
+          const chunks = [];
+          for await (const chunk of s3Object.Body) {
+            chunks.push(chunk);
+          }
+          const fileBuffer = Buffer.concat(chunks);
+          
+          // Generate image using the reference
+          console.log('Editing images with GPT-Image-1 using reference generation');
+          const result = await model.editImagesWithGPT([fileBuffer], enhancedPrompt);
+          generatedImageUrls = [result.url];
+        } catch (error) {
+          console.error('Error processing reference generation:', error);
+          throw error; // Re-throw to trigger retry
+        }
+      } else if (job.userUploadId) {
         try {
           console.log('Processing reference image from upload:', job.userUpload.fileUrl);
           const { s3, config } = await getClients();
@@ -585,8 +620,8 @@ app.get('/api/jobs/:jobId', async (req, res) => {
 // Modified generation endpoint to start a job
 app.post('/api/generate', async (req, res) => {
   try {
-    const { userId, designTypeId, designSubtypeId, tags, specifications, uploadId } = req.body;
-    console.log('Received request:', { userId, designTypeId, designSubtypeId, tags, specifications, uploadId });
+    const { userId, designTypeId, designSubtypeId, tags, specifications, uploadId, generationId } = req.body;
+    console.log('Received request:', { userId, designTypeId, designSubtypeId, tags, specifications, uploadId, generationId });
 
     if (!userId) {
       return res.status(400).json({ error: 'Missing userId parameter' });
@@ -616,6 +651,28 @@ app.post('/api/generate', async (req, res) => {
 
     if (!designType) {
       return res.status(404).json({ error: 'Design type not found' });
+    }
+
+    // Validate generationId if provided
+    if (generationId) {
+      const referenceGeneration = await prisma.designGeneration.findUnique({
+        where: { id: generationId },
+        include: { user: true }
+      });
+
+      if (!referenceGeneration) {
+        return res.status(404).json({ error: 'Reference generation not found' });
+      }
+
+      // Check if the generation belongs to the same user
+      if (referenceGeneration.userId !== userId) {
+        return res.status(403).json({ error: 'You can only use your own generations as reference' });
+      }
+
+      // Check if the generation is completed
+      if (referenceGeneration.status !== 'COMPLETED') {
+        return res.status(400).json({ error: 'Reference generation must be completed' });
+      }
     }
 
     // Calculate credit cost and check balance
@@ -661,6 +718,9 @@ app.post('/api/generate', async (req, res) => {
         },
         ...(uploadId && {
           userUploadId: uploadId,
+        }),
+        ...(generationId && {
+          referenceGenerationId: generationId,
         })
       }
     });
@@ -702,7 +762,7 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(port, () => {
+  app.listen(port, '0.0.0.0', () => {
     console.log(`Server running on port ${port}`);
   });
 }
